@@ -1,0 +1,538 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import {
+  UserProfile,
+  Farm,
+  Crop,
+  Expense,
+  SaleRevenue,
+  AgriculturalAnnouncement,
+  SystemAuditLog,
+  CropStage,
+} from '../types';
+import {
+  initialProfiles,
+  initialFarms,
+  initialCrops,
+  initialExpenses,
+  initialSales,
+  initialAnnouncements,
+  initialAuditLogs,
+} from '../data/mockData';
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  GENERIC LOCAL-STORAGE HELPERS (fallback when Supabase is not configured)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function lsGet<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function lsSet<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  AUTH / PROFILES
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Authenticate a farmer by mobile + PIN.
+ * Uses Supabase `profiles` table when configured, localStorage otherwise.
+ */
+export async function loginFarmer(
+  mobile: string,
+  pin: string
+): Promise<UserProfile | null> {
+  if (!isSupabaseConfigured()) {
+    // Fallback: search in-memory / localStorage profiles
+    const profiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
+    return (
+      profiles.find(
+        (p) => p.mobile === mobile && p.pin === pin
+      ) ?? null
+    );
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('mobile', mobile)
+    .eq('pin', pin)
+    .single();
+
+  if (error || !data) return null;
+  return data as UserProfile;
+}
+
+/**
+ * Register a new farmer profile + optionally seed their first farm & crop.
+ */
+export async function registerFarmer(
+  profile: UserProfile,
+  farm?: Farm,
+  crop?: Crop
+): Promise<{ success: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    // localStorage path
+    const profiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
+    if (profiles.some((p) => p.mobile === profile.mobile)) {
+      return { success: false, error: 'Mobile number already registered.' };
+    }
+    profiles.push(profile);
+    lsSet('kisan_profiles', profiles);
+
+    if (farm) {
+      const farms = lsGet<Farm[]>('kisan_farms', initialFarms);
+      farms.push(farm);
+      lsSet('kisan_farms', farms);
+    }
+    if (crop) {
+      const crops = lsGet<Crop[]>('kisan_crops', initialCrops);
+      crops.push(crop);
+      lsSet('kisan_crops', crops);
+    }
+    return { success: true };
+  }
+
+  // Check duplicate mobile
+  const { data: existing } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('mobile', profile.mobile)
+    .maybeSingle();
+
+  if (existing) {
+    return { success: false, error: 'Mobile number already registered.' };
+  }
+
+  const { error: pe } = await supabase.from('profiles').insert(profile);
+  if (pe) return { success: false, error: pe.message };
+
+  if (farm) {
+    await supabase.from('farms').insert(farm);
+  }
+  if (crop) {
+    await supabase.from('crops').insert(crop);
+  }
+
+  return { success: true };
+}
+
+/** Fetch all profiles (admin view) */
+export async function fetchProfiles(): Promise<UserProfile[]> {
+  if (!isSupabaseConfigured()) {
+    return lsGet('kisan_profiles', initialProfiles);
+  }
+  const { data, error } = await supabase.from('profiles').select('*');
+  if (error) return lsGet('kisan_profiles', initialProfiles);
+  return (data as UserProfile[]) ?? initialProfiles;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  FARMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchFarms(userId: string, isAdmin = false): Promise<Farm[]> {
+  if (!isSupabaseConfigured()) {
+    const all = lsGet<Farm[]>('kisan_farms', initialFarms);
+    return isAdmin ? all : all.filter((f) => f.userId === userId);
+  }
+
+  let query = supabase.from('farms').select('*');
+  if (!isAdmin) query = query.eq('user_id', userId);
+
+  const { data, error } = await query;
+  if (error) {
+    const all = lsGet<Farm[]>('kisan_farms', initialFarms);
+    return isAdmin ? all : all.filter((f) => f.userId === userId);
+  }
+  // Map snake_case to camelCase
+  return (data ?? []).map(mapFarm);
+}
+
+export async function addFarm(farm: Farm): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const farms = lsGet<Farm[]>('kisan_farms', initialFarms);
+    farms.push(farm);
+    lsSet('kisan_farms', farms);
+    return;
+  }
+  await supabase.from('farms').insert(farmToDb(farm));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  CROPS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchCrops(farmIds: string[], isAdmin = false): Promise<Crop[]> {
+  if (!isSupabaseConfigured()) {
+    const all = lsGet<Crop[]>('kisan_crops', initialCrops);
+    return isAdmin ? all : all.filter((c) => farmIds.includes(c.farmId));
+  }
+
+  let query = supabase.from('crops').select('*');
+  if (!isAdmin && farmIds.length > 0) {
+    query = query.in('farm_id', farmIds);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    const all = lsGet<Crop[]>('kisan_crops', initialCrops);
+    return isAdmin ? all : all.filter((c) => farmIds.includes(c.farmId));
+  }
+  return (data ?? []).map(mapCrop);
+}
+
+export async function addCrop(crop: Crop): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const crops = lsGet<Crop[]>('kisan_crops', initialCrops);
+    crops.push(crop);
+    lsSet('kisan_crops', crops);
+    return;
+  }
+  await supabase.from('crops').insert(cropToDb(crop));
+}
+
+export async function updateCropStage(cropId: string, stage: CropStage, stageProgress: number): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const crops = lsGet<Crop[]>('kisan_crops', initialCrops);
+    const updated = crops.map((c) =>
+      c.id === cropId ? { ...c, stage, stageProgress } : c
+    );
+    lsSet('kisan_crops', updated);
+    return;
+  }
+  await supabase.from('crops').update({ stage, stage_progress: stageProgress }).eq('id', cropId);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  EXPENSES
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchExpenses(farmIds: string[], isAdmin = false): Promise<Expense[]> {
+  if (!isSupabaseConfigured()) {
+    const all = lsGet<Expense[]>('kisan_expenses', initialExpenses);
+    return isAdmin ? all : all.filter((e) => farmIds.includes(e.farmId));
+  }
+
+  let query = supabase.from('expenses').select('*').order('date', { ascending: false });
+  if (!isAdmin && farmIds.length > 0) {
+    query = query.in('farm_id', farmIds);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    const all = lsGet<Expense[]>('kisan_expenses', initialExpenses);
+    return isAdmin ? all : all.filter((e) => farmIds.includes(e.farmId));
+  }
+  return (data ?? []).map(mapExpense);
+}
+
+export async function addExpense(expense: Expense): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const expenses = lsGet<Expense[]>('kisan_expenses', initialExpenses);
+    expenses.unshift(expense);
+    lsSet('kisan_expenses', expenses);
+    return;
+  }
+  await supabase.from('expenses').insert(expenseToDb(expense));
+}
+
+export async function deleteExpense(id: string): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const expenses = lsGet<Expense[]>('kisan_expenses', initialExpenses);
+    lsSet('kisan_expenses', expenses.filter((e) => e.id !== id));
+    return;
+  }
+  await supabase.from('expenses').delete().eq('id', id);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SALES
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchSales(cropIds: string[], isAdmin = false): Promise<SaleRevenue[]> {
+  if (!isSupabaseConfigured()) {
+    const all = lsGet<SaleRevenue[]>('kisan_sales', initialSales);
+    return isAdmin ? all : all.filter((s) => cropIds.includes(s.cropId));
+  }
+
+  let query = supabase.from('sales').select('*').order('sale_date', { ascending: false });
+  if (!isAdmin && cropIds.length > 0) {
+    query = query.in('crop_id', cropIds);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    const all = lsGet<SaleRevenue[]>('kisan_sales', initialSales);
+    return isAdmin ? all : all.filter((s) => cropIds.includes(s.cropId));
+  }
+  return (data ?? []).map(mapSale);
+}
+
+export async function addSale(sale: SaleRevenue): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const sales = lsGet<SaleRevenue[]>('kisan_sales', initialSales);
+    sales.unshift(sale);
+    lsSet('kisan_sales', sales);
+    return;
+  }
+  await supabase.from('sales').insert(saleToDb(sale));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  ANNOUNCEMENTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchAnnouncements(): Promise<AgriculturalAnnouncement[]> {
+  if (!isSupabaseConfigured()) {
+    return lsGet('kisan_announcements', initialAnnouncements);
+  }
+
+  const { data, error } = await supabase
+    .from('announcements')
+    .select('*')
+    .order('date', { ascending: false });
+
+  if (error) return lsGet('kisan_announcements', initialAnnouncements);
+  return (data ?? []).map(mapAnnouncement);
+}
+
+export async function publishAnnouncement(ann: AgriculturalAnnouncement): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const anns = lsGet<AgriculturalAnnouncement[]>('kisan_announcements', initialAnnouncements);
+    anns.unshift(ann);
+    lsSet('kisan_announcements', anns);
+    return;
+  }
+  await supabase.from('announcements').insert(announcementToDb(ann));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  AUDIT LOGS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function fetchAuditLogs(): Promise<SystemAuditLog[]> {
+  if (!isSupabaseConfigured()) {
+    return lsGet('kisan_audit', initialAuditLogs);
+  }
+
+  const { data, error } = await supabase
+    .from('audit_logs')
+    .select('*')
+    .order('timestamp', { ascending: false })
+    .limit(100);
+
+  if (error) return lsGet('kisan_audit', initialAuditLogs);
+  return (data ?? []).map(mapAuditLog);
+}
+
+export async function appendAuditLog(log: SystemAuditLog): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const logs = lsGet<SystemAuditLog[]>('kisan_audit', initialAuditLogs);
+    logs.unshift(log);
+    lsSet('kisan_audit', logs);
+    return;
+  }
+  await supabase.from('audit_logs').insert(auditLogToDb(log));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  MAPPERS  (DB snake_case  ↔  App camelCase)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function mapFarm(r: Record<string, unknown>): Farm {
+  return {
+    id: r.id as string,
+    userId: (r.user_id ?? r.userId) as string,
+    name: r.name as string,
+    nameTe: (r.name_te ?? r.nameTe ?? '') as string,
+    village: r.village as string,
+    district: r.district as string,
+    totalArea: Number(r.total_area ?? r.totalArea ?? 0),
+    soilType: (r.soil_type ?? r.soilType ?? '') as string,
+    soilTypeTe: (r.soil_type_te ?? r.soilTypeTe ?? '') as string,
+    irrigationSource: (r.irrigation_source ?? r.irrigationSource ?? '') as string,
+    irrigationSourceTe: (r.irrigation_source_te ?? r.irrigationSourceTe ?? '') as string,
+    imageUrl: (r.image_url ?? r.imageUrl ?? '') as string,
+  };
+}
+
+function farmToDb(f: Farm): Record<string, unknown> {
+  return {
+    id: f.id,
+    user_id: f.userId,
+    name: f.name,
+    name_te: f.nameTe,
+    village: f.village,
+    district: f.district,
+    total_area: f.totalArea,
+    soil_type: f.soilType,
+    soil_type_te: f.soilTypeTe,
+    irrigation_source: f.irrigationSource,
+    irrigation_source_te: f.irrigationSourceTe,
+    image_url: f.imageUrl,
+  };
+}
+
+function mapCrop(r: Record<string, unknown>): Crop {
+  return {
+    id: r.id as string,
+    farmId: (r.farm_id ?? r.farmId) as string,
+    cropType: (r.crop_type ?? r.cropType) as Crop['cropType'],
+    name: r.name as string,
+    nameTe: (r.name_te ?? r.nameTe ?? '') as string,
+    variety: (r.variety ?? '') as string,
+    cultivationArea: Number(r.cultivation_area ?? r.cultivationArea ?? 0),
+    sowingDate: (r.sowing_date ?? r.sowingDate ?? '') as string,
+    expectedHarvestDate: (r.expected_harvest_date ?? r.expectedHarvestDate ?? '') as string,
+    stage: (r.stage ?? 'sowing') as Crop['stage'],
+    stageProgress: Number(r.stage_progress ?? r.stageProgress ?? 0),
+    imageUrl: (r.image_url ?? r.imageUrl ?? '') as string,
+    expectedYieldQuintals: Number(r.expected_yield_quintals ?? r.expectedYieldQuintals ?? 0),
+    actualHarvestQuintals: r.actual_harvest_quintals != null
+      ? Number(r.actual_harvest_quintals)
+      : undefined,
+    status: (r.status ?? 'active') as Crop['status'],
+  };
+}
+
+function cropToDb(c: Crop): Record<string, unknown> {
+  return {
+    id: c.id,
+    farm_id: c.farmId,
+    crop_type: c.cropType,
+    name: c.name,
+    name_te: c.nameTe,
+    variety: c.variety,
+    cultivation_area: c.cultivationArea,
+    sowing_date: c.sowingDate,
+    expected_harvest_date: c.expectedHarvestDate,
+    stage: c.stage,
+    stage_progress: c.stageProgress,
+    image_url: c.imageUrl,
+    expected_yield_quintals: c.expectedYieldQuintals,
+    actual_harvest_quintals: c.actualHarvestQuintals ?? null,
+    status: c.status,
+  };
+}
+
+function mapExpense(r: Record<string, unknown>): Expense {
+  return {
+    id: r.id as string,
+    farmId: (r.farm_id ?? r.farmId) as string,
+    cropId: (r.crop_id ?? r.cropId ?? undefined) as string | undefined,
+    category: (r.category ?? 'other') as Expense['category'],
+    title: r.title as string,
+    titleTe: (r.title_te ?? r.titleTe ?? '') as string,
+    amount: Number(r.amount ?? 0),
+    date: r.date as string,
+    notes: (r.notes ?? undefined) as string | undefined,
+  };
+}
+
+function expenseToDb(e: Expense): Record<string, unknown> {
+  return {
+    id: e.id,
+    farm_id: e.farmId,
+    crop_id: e.cropId ?? null,
+    category: e.category,
+    title: e.title,
+    title_te: e.titleTe,
+    amount: e.amount,
+    date: e.date,
+    notes: e.notes ?? null,
+  };
+}
+
+function mapSale(r: Record<string, unknown>): SaleRevenue {
+  return {
+    id: r.id as string,
+    cropId: (r.crop_id ?? r.cropId) as string,
+    cropName: (r.crop_name ?? r.cropName ?? '') as string,
+    cropNameTe: (r.crop_name_te ?? r.cropNameTe ?? '') as string,
+    quantityQuintals: Number(r.quantity_quintals ?? r.quantityQuintals ?? 0),
+    pricePerQuintal: Number(r.price_per_quintal ?? r.pricePerQuintal ?? 0),
+    totalAmount: Number(r.total_amount ?? r.totalAmount ?? 0),
+    buyer: (r.buyer ?? '') as string,
+    market: (r.market ?? '') as string,
+    saleDate: (r.sale_date ?? r.saleDate ?? '') as string,
+    notes: (r.notes ?? undefined) as string | undefined,
+  };
+}
+
+function saleToDb(s: SaleRevenue): Record<string, unknown> {
+  return {
+    id: s.id,
+    crop_id: s.cropId,
+    crop_name: s.cropName,
+    crop_name_te: s.cropNameTe,
+    quantity_quintals: s.quantityQuintals,
+    price_per_quintal: s.pricePerQuintal,
+    total_amount: s.totalAmount,
+    buyer: s.buyer,
+    market: s.market,
+    sale_date: s.saleDate,
+    notes: s.notes ?? null,
+  };
+}
+
+function mapAnnouncement(r: Record<string, unknown>): AgriculturalAnnouncement {
+  return {
+    id: r.id as string,
+    title: r.title as string,
+    titleTe: (r.title_te ?? r.titleTe ?? '') as string,
+    content: r.content as string,
+    contentTe: (r.content_te ?? r.contentTe ?? '') as string,
+    date: r.date as string,
+    author: r.author as string,
+    severity: (r.severity ?? 'normal') as AgriculturalAnnouncement['severity'],
+    active: Boolean(r.active ?? true),
+  };
+}
+
+function announcementToDb(a: AgriculturalAnnouncement): Record<string, unknown> {
+  return {
+    id: a.id,
+    title: a.title,
+    title_te: a.titleTe,
+    content: a.content,
+    content_te: a.contentTe,
+    date: a.date,
+    author: a.author,
+    severity: a.severity,
+    active: a.active,
+  };
+}
+
+function mapAuditLog(r: Record<string, unknown>): SystemAuditLog {
+  return {
+    id: r.id as string,
+    timestamp: r.timestamp as string,
+    user: r.user as string,
+    action: r.action as string,
+    status: (r.status ?? 'SUCCESS') as SystemAuditLog['status'],
+    details: r.details as string,
+  };
+}
+
+function auditLogToDb(l: SystemAuditLog): Record<string, unknown> {
+  return {
+    id: l.id,
+    timestamp: l.timestamp,
+    user: l.user,
+    action: l.action,
+    status: l.status,
+    details: l.details,
+  };
+}
+

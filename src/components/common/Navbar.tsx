@@ -1,0 +1,77 @@
+import React from 'react';
+import {
+  Home,
+  CloudSun,
+  TrendingUp,
+  BrainCircuit,
+  Sprout,
+  Wallet,
+  Recycle,
+  BarChart3,
+  ShieldAlert,
+  Sparkles
+} from 'lucide-react';
+import { Language, UserRole } from '../../types';
+import { translations } from '../../i18n/translations';
+
+interface NavbarProps {
+  activeTab: string;
+  onTabChange: (tab: string) => void;
+  lang: Language;
+  userRole: UserRole;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({
+  activeTab,
+  onTabChange,
+  lang,
+  userRole
+}) => {
+  const t = translations[lang];
+
+  const navItems = [
+    { id: 'dashboard', label: t.navDashboard, icon: Home, teIcon: '🏡' },
+    { id: 'ai-agent', label: t.navAiAgent, icon: Sparkles, teIcon: '🤖' },
+    { id: 'weather', label: t.navWeather, icon: CloudSun, teIcon: '🌦️' },
+    { id: 'mandi', label: t.navMandi, icon: TrendingUp, teIcon: '📊' },
+    { id: 'advisor', label: t.navAdvisor, icon: BrainCircuit, teIcon: '💡' },
+    { id: 'crops', label: t.navCrops, icon: Sprout, teIcon: '🌱' },
+    { id: 'finance', label: t.navFinance, icon: Wallet, teIcon: '💰' },
+    { id: 'byproducts', label: t.navByProducts, icon: Recycle, teIcon: '🌾' },
+    { id: 'reports', label: t.navReports, icon: BarChart3, teIcon: '📈' }
+  ];
+
+  if (userRole === 'admin') {
+    navItems.push({ id: 'admin', label: t.navAdmin, icon: ShieldAlert, teIcon: '🛡️' });
+  }
+
+  return (
+    <nav className="bg-white/80 backdrop-blur-md border-b border-emerald-900/10 shadow-xs overflow-x-auto scrollbar-none sticky top-20 z-30 transition-all">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex space-x-1.5 sm:space-x-2 py-2.5 min-w-max items-center">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => onTabChange(item.id)}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl font-black text-sm transition-all duration-200 whitespace-nowrap cursor-pointer select-none ${
+                  isActive
+                    ? 'bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 text-white shadow-md shadow-emerald-950/20 scale-[1.03] border border-emerald-600/40'
+                    : 'text-emerald-950/75 hover:text-emerald-950 hover:bg-emerald-50/80 hover:scale-[1.01]'
+                }`}
+              >
+                <span className={`text-base transition-transform ${isActive ? 'scale-110' : ''}`}>{item.teIcon}</span>
+                <span className="tracking-wide">{item.label}</span>
+                {isActive && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 ml-0.5 animate-pulse"></span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+};
