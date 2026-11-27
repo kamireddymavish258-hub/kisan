@@ -178,7 +178,8 @@ export async function fetchLiveMandiPricesWithStatus(): Promise<{
   }
 
   try {
-    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?api-key=${encodeURIComponent(apiKey)}&format=json&limit=50&filters%5Bstate%5D=Andhra%20Pradesh`;
+    // Request up to 500 records so all AP districts and commodity auctions are covered
+    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?api-key=${encodeURIComponent(apiKey)}&format=json&limit=500&filters%5Bstate%5D=Andhra%20Pradesh`;
     const res = await fetch(endpoint);
 
     if (res.status === 429) {
