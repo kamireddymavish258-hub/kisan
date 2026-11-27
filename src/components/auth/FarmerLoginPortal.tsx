@@ -318,7 +318,20 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       </header>
 
       {/* Main Authentication Card */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-4 sm:py-8">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-4 sm:py-8 max-w-4xl mx-auto w-full">
+        {/* Visual Feature Highlights */}
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-4 sm:mb-6 text-xs font-bold">
+          <span className="px-3 py-1 rounded-full bg-emerald-900/60 border border-emerald-400/30 text-emerald-200 flex items-center gap-1.5 backdrop-blur-md shadow-xs">
+            ⚡ {lang === 'te' ? '26 జిల్లాల లైవ్ మండి ధరలు' : '26 AP Districts Live Mandi'}
+          </span>
+          <span className="px-3 py-1 rounded-full bg-emerald-900/60 border border-emerald-400/30 text-emerald-200 flex items-center gap-1.5 backdrop-blur-md shadow-xs">
+            🌦️ {lang === 'te' ? 'రియల్-టైమ్ వాతావరణం' : 'Real-time Weather'}
+          </span>
+          <span className="px-3 py-1 rounded-full bg-emerald-900/60 border border-emerald-400/30 text-emerald-200 flex items-center gap-1.5 backdrop-blur-md shadow-xs">
+            🤖 {lang === 'te' ? 'Google Gemini AI అసిస్టెంట్' : 'Gemini AI Agronomist'}
+          </span>
+        </div>
+
         <div className="w-full max-w-xl bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl border border-emerald-500/20 text-slate-900 overflow-hidden flex flex-col">
           
           {/* Segmented Top Tabs */}

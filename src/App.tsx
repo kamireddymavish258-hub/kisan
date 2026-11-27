@@ -578,7 +578,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fbfbf6] flex flex-col text-slate-900 font-sans">
+    <div className="min-h-screen bg-transparent flex flex-col text-slate-900 font-sans">
       
       {/* 1. Header with Click-Switchable Profiles & Create Farmer Trigger */}
       <Header

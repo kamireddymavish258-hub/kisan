@@ -73,9 +73,9 @@ export const Header: React.FC<HeaderProps> = ({
   }, [isProfileMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-emerald-900/10 shadow-[0_4px_20px_-4px_rgba(15,45,31,0.06)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-emerald-950/5 shadow-[0_2px_15px_-3px_rgba(0,0,0,0.03)]">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 sm:h-18">
 
           {/* Logo & Brand Identity */}
           <div
