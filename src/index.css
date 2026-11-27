@@ -371,3 +371,25 @@ h1, h2, h3, h4, h5, h6 {
   stroke: #52b788 !important;
   stroke-dasharray: 4 4;
 }
+
+/* Mobile viewport and touch optimizations */
+@media (max-width: 640px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+    font-size: 14px;
+  }
+
+  .kisan-hero-card {
+    border-radius: 1.25rem !important;
+  }
+
+  .glass-panel, .glass-card, .jumbo-card {
+    border-radius: 1.25rem !important;
+  }
+
+  /* Safe padding for notch & home indicator */
+  .safe-area-inset-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+

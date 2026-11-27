@@ -3,6 +3,7 @@ import { X, Check, Sprout, MapPin, Phone, User, Compass, Sparkles, Layers } from
 import { Language, UserProfile, Farm, Crop, CropType, InterfaceMode } from '../../types';
 import { translations } from '../../i18n/translations';
 import { AP_DISTRICT_COORDS } from '../../services/weatherService';
+import { OFFICIAL_AP_CROPS, CROP_BY_TYPE } from '../../data/cropCatalog';
 
 interface CreateFarmerModalProps {
   isOpen: boolean;
@@ -74,39 +75,21 @@ export const CreateFarmerModal: React.FC<CreateFarmerModalProps> = ({
       imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80'
     };
 
-    const cropImages: Partial<Record<CropType, string>> = {
-      paddy: 'https://images.unsplash.com/photo-1536657464919-892534f60d6e?auto=format&fit=crop&w=800&q=80',
-      chilli: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=800&q=80',
-      tomato: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=800&q=80',
-      groundnut: 'https://images.unsplash.com/photo-1568283096533-078a24930eb8?auto=format&fit=crop&w=800&q=80',
-      cotton: 'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=800&q=80',
-      sugarcane: 'https://images.unsplash.com/photo-1550989460-0adf9ea622e2?auto=format&fit=crop&w=800&q=80',
-      maize: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=800&q=80'
-    };
-
-    const cropNamesTe: Partial<Record<CropType, string>> = {
-      paddy: 'వరి (సాంబ మసూరి BPT-5204)',
-      chilli: 'ఎర్ర మిరప (గుంటూరు తేజ)',
-      tomato: 'హైబ్రిడ్ టమోటా',
-      groundnut: 'వేరుశనగ (కదిరి-6)',
-      cotton: 'పత్తి',
-      sugarcane: 'చెరకు',
-      maize: 'మొక్కజొన్న'
-    };
+    const cropMeta = CROP_BY_TYPE[cropType] || OFFICIAL_AP_CROPS[0];
 
     const newCrop: Omit<Crop, 'id'> = {
       farmId: farmId,
       cropType: cropType,
-      name: `${cropType.toUpperCase()} Field`,
-      nameTe: cropNamesTe[cropType] || cropType,
-      variety: cropType === 'paddy' ? 'BPT-5204' : cropType === 'chilli' ? 'Teja' : 'Standard',
+      name: `${cropMeta.nameEn} Field`,
+      nameTe: cropMeta.nameTe,
+      variety: cropMeta.defaultVariety,
       cultivationArea: cropAreaNum,
       sowingDate: new Date().toISOString().split('T')[0],
       expectedHarvestDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       stage: 'growing',
       stageProgress: 45,
-      imageUrl: cropImages[cropType] || cropImages.paddy || '',
-      expectedYieldQuintals: Math.round(cropAreaNum * 25),
+      imageUrl: cropMeta.imageUrl,
+      expectedYieldQuintals: Math.round(cropAreaNum * cropMeta.standardYieldQuintalsPerAcre),
       status: 'active'
     };
 
@@ -249,13 +232,11 @@ export const CreateFarmerModal: React.FC<CreateFarmerModalProps> = ({
                 onChange={(e) => setCropType(e.target.value as CropType)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-200 text-sm font-black bg-white"
               >
-                <option value="paddy">🌾 వరి (Paddy)</option>
-                <option value="chilli">🌶️ ఎర్ర మిరప (Chilli)</option>
-                <option value="tomato">🍅 టమోటా (Tomato)</option>
-                <option value="groundnut">🥜 వేరుశనగ (Groundnut)</option>
-                <option value="cotton">☁️ పత్తి (Cotton)</option>
-                <option value="sugarcane">🎋 చెరకు (Sugarcane)</option>
-                <option value="maize">🌽 మొక్కజొన్న (Maize)</option>
+                {OFFICIAL_AP_CROPS.map((c) => (
+                  <option key={c.type} value={c.type}>
+                    {c.icon} {lang === 'te' ? c.nameTe : c.nameEn}
+                  </option>
+                ))}
               </select>
             </div>
 

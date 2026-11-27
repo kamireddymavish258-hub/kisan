@@ -50,6 +50,7 @@ import {
 import { isSupabaseConfigured } from './lib/supabase';
 import { Header } from './components/common/Header';
 import { Navbar } from './components/common/Navbar';
+import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { VoiceModal } from './components/common/VoiceModal';
 import { CreateFarmerModal } from './components/common/CreateFarmerModal';
 import { SimpleDashboard } from './components/simple/SimpleDashboard';
@@ -607,7 +608,7 @@ export function App() {
       />
 
       {/* 3. Main View Render */}
-      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto w-full">
+      <main className="flex-1 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-7xl mx-auto w-full pb-24 sm:pb-8">
         
         {/* Render Dashboard based on Mode */}
         {activeTab === 'dashboard' && (
@@ -774,13 +775,24 @@ export function App() {
       {/* 7. Floating Action Button for Voice on Mobile */}
       <button
         onClick={() => setIsVoiceModalOpen(true)}
-        className="fixed bottom-6 right-6 z-40 sm:hidden w-14 h-14 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-emerald-950 flex items-center justify-center shadow-xl shadow-amber-500/40 border-2 border-amber-200 animate-bounce"
+        className="fixed bottom-20 right-4 z-40 sm:hidden w-14 h-14 rounded-full bg-gradient-to-tr from-amber-500 to-amber-400 text-emerald-950 flex items-center justify-center shadow-2xl shadow-amber-500/50 border-2 border-white active:scale-95 transition-transform"
         title="Voice Assistant"
       >
+        <span className="relative flex h-3 w-3 absolute top-2 right-2">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-900 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-900"></span>
+        </span>
         <Mic className="w-7 h-7" />
       </button>
 
-      {/* 8. Footer */}
+      {/* 8. Mobile Bottom Navigation Bar */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        lang={lang}
+      />
+
+      {/* 9. Footer */}
       <footer className="bg-emerald-950 text-white mt-auto border-t border-emerald-900 py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-emerald-200/80">
           <div className="flex items-center gap-3">

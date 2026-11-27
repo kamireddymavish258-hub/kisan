@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Language, Farm, Crop, CropStage, CropType } from '../../types';
 import { translations } from '../../i18n/translations';
+import { OFFICIAL_AP_CROPS, CROP_BY_TYPE } from '../../data/cropCatalog';
 
 interface CropManagementModuleProps {
   farms: Farm[];
@@ -87,29 +88,22 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
 
   const handleCreateCrop = (e: React.FormEvent) => {
     e.preventDefault();
-    const cropImages: Partial<Record<CropType, string>> = {
-      paddy: 'https://images.unsplash.com/photo-1536657464919-892534f60d6e?auto=format&fit=crop&w=800&q=80',
-      chilli: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=800&q=80',
-      tomato: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=800&q=80',
-      groundnut: 'https://images.unsplash.com/photo-1568283096533-078a24930eb8?auto=format&fit=crop&w=800&q=80',
-      cotton: 'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=800&q=80',
-      sugarcane: 'https://images.unsplash.com/photo-1550989460-0adf9ea622e2?auto=format&fit=crop&w=800&q=80',
-      maize: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=800&q=80'
-    };
+    const meta = CROP_BY_TYPE[cropType] || OFFICIAL_AP_CROPS[0];
+    const acresNum = parseFloat(cropArea) || 1.5;
 
     onAddCrop({
       farmId: targetFarmId || farms[0]?.id || 'farm-1',
       cropType: cropType,
-      name: `${cropType.toUpperCase()} - ${cropVariety}`,
-      nameTe: `${t[`crop${cropType.charAt(0).toUpperCase() + cropType.slice(1)}` as keyof typeof t] || cropType} - ${cropVariety}`,
-      variety: cropVariety,
-      cultivationArea: parseFloat(cropArea) || 1.5,
+      name: `${meta.nameEn} - ${cropVariety || meta.defaultVariety}`,
+      nameTe: `${meta.nameTe} - ${cropVariety || meta.defaultVariety}`,
+      variety: cropVariety || meta.defaultVariety,
+      cultivationArea: acresNum,
       sowingDate: new Date().toISOString().split('T')[0],
       expectedHarvestDate: harvestDate,
       stage: 'sowing',
       stageProgress: 20,
-      imageUrl: cropImages[cropType] || cropImages.paddy || '',
-      expectedYieldQuintals: 50,
+      imageUrl: meta.imageUrl,
+      expectedYieldQuintals: Math.round(acresNum * meta.standardYieldQuintalsPerAcre),
       status: 'active'
     });
     setIsAddCropOpen(false);
@@ -383,16 +377,19 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
                 <label className="text-xs font-black text-emerald-950 block mb-1">Crop Type (పంట):</label>
                 <select
                   value={cropType}
-                  onChange={(e) => setCropType(e.target.value as CropType)}
+                  onChange={(e) => {
+                    const ct = e.target.value as CropType;
+                    setCropType(ct);
+                    const defaultVar = CROP_BY_TYPE[ct]?.defaultVariety || '';
+                    if (defaultVar) setCropVariety(defaultVar);
+                  }}
                   className="w-full px-3.5 py-2.5 border border-emerald-200 rounded-xl text-sm font-semibold bg-white"
                 >
-                  <option value="paddy">వరి (Paddy)</option>
-                  <option value="chilli">మిరప (Chilli)</option>
-                  <option value="tomato">టమోటా (Tomato)</option>
-                  <option value="groundnut">వేరుశనగ (Groundnut)</option>
-                  <option value="cotton">పత్తి (Cotton)</option>
-                  <option value="sugarcane">చెరకు (Sugarcane)</option>
-                  <option value="maize">మొక్కజొన్న (Maize)</option>
+                  {OFFICIAL_AP_CROPS.map((c) => (
+                    <option key={c.type} value={c.type}>
+                      {c.icon} {lang === 'te' ? c.nameTe : c.nameEn} ({c.categoryTe})
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>

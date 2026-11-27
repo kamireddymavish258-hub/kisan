@@ -1,4 +1,5 @@
 import { CropType, SellDecisionResult } from '../types';
+import { CROP_BY_TYPE } from '../data/cropCatalog';
 
 export interface AdvisorInputs {
   cropType: CropType;
@@ -91,17 +92,8 @@ export function calculateSellDecision(inputs: AdvisorInputs): SellDecisionResult
     confidenceScore = 88;
   }
 
-  const cropNames: Partial<Record<CropType, { en: string; te: string }>> = {
-    paddy: { en: 'Paddy', te: 'వరి' },
-    chilli: { en: 'Red Chilli', te: 'ఎర్ర మిరప' },
-    tomato: { en: 'Tomato', te: 'టమోటా' },
-    groundnut: { en: 'Groundnut', te: 'వేరుశనగ' },
-    cotton: { en: 'Cotton', te: 'పత్తి' },
-    sugarcane: { en: 'Sugarcane', te: 'చెరకు' },
-    maize: { en: 'Maize', te: 'మొక్కజొన్న' }
-  };
-
-  const cInfo = cropNames[cropType] || { en: 'Crop', te: 'పంట' };
+  const meta = CROP_BY_TYPE[cropType];
+  const cInfo = meta ? { en: meta.nameEn, te: meta.nameTe } : { en: 'Crop', te: 'పంట' };
 
   // Explanations
   const reasons: { en: string; te: string }[] = [];

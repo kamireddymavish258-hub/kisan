@@ -28,6 +28,7 @@ import { Language, CropType, CommodityCategory, MandiPrice } from '../../types';
 import { translations } from '../../i18n/translations';
 import { speakText } from '../../services/speechService';
 import { MandiSyncInfo } from '../../services/mandiService';
+import { OFFICIAL_AP_CROPS } from '../../data/cropCatalog';
 
 interface MandiModuleProps {
   mandiPrices: MandiPrice[];
@@ -48,33 +49,14 @@ export const MandiModule: React.FC<MandiModuleProps> = ({
 }) => {
   const t = translations[lang];
 
-  const allCommodities: { type: CropType; labelTe: string; labelEn: string; img: string; category: CommodityCategory }[] = [
-    // Cereals
-    { type: 'paddy',      labelTe: 'వరి (Paddy)',       labelEn: 'Paddy / Rice',    img: 'https://images.unsplash.com/photo-1536657464919-892534f60d6e?auto=format&fit=crop&w=300&q=80', category: 'cereals' },
-    { type: 'maize',      labelTe: 'మొక్కజొన్న',        labelEn: 'Maize',           img: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=300&q=80', category: 'cereals' },
-    { type: 'jowar',      labelTe: 'జొన్న (Jowar)',     labelEn: 'Jowar (Sorghum)', img: 'https://images.unsplash.com/photo-1574943320219-553eb213f72d?auto=format&fit=crop&w=300&q=80', category: 'cereals' },
-    { type: 'bajra',      labelTe: 'సజ్జలు (Bajra)',    labelEn: 'Bajra (Pearl Millet)', img: 'https://images.unsplash.com/photo-1574943320219-553eb213f72d?auto=format&fit=crop&w=300&q=80', category: 'cereals' },
-    { type: 'ragi',       labelTe: 'రాగులు (Ragi)',     labelEn: 'Ragi (Finger Millet)', img: 'https://images.unsplash.com/photo-1574943320219-553eb213f72d?auto=format&fit=crop&w=300&q=80', category: 'cereals' },
-    // Pulses
-    { type: 'bengal_gram', labelTe: 'శనగలు',           labelEn: 'Bengal Gram',     img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=300&q=80', category: 'pulses' },
-    { type: 'red_gram',   labelTe: 'కంది పప్పు',        labelEn: 'Red Gram (Tur)',  img: 'https://images.unsplash.com/photo-1611171711791-b34e41c6e356?auto=format&fit=crop&w=300&q=80', category: 'pulses' },
-    { type: 'black_gram', labelTe: 'మినుములు',          labelEn: 'Black Gram (Urd)',img: 'https://images.unsplash.com/photo-1611171711791-b34e41c6e356?auto=format&fit=crop&w=300&q=80', category: 'pulses' },
-    { type: 'green_gram', labelTe: 'పెసలు',             labelEn: 'Green Gram (Moong)', img: 'https://images.unsplash.com/photo-1611171711791-b34e41c6e356?auto=format&fit=crop&w=300&q=80', category: 'pulses' },
-    // Oilseeds
-    { type: 'groundnut',  labelTe: 'వేరుశనగ',           labelEn: 'Groundnut',       img: 'https://images.unsplash.com/photo-1568283096533-078a24930eb8?auto=format&fit=crop&w=300&q=80', category: 'oilseeds' },
-    { type: 'castor',     labelTe: 'ఆముదం',             labelEn: 'Castor Seed',     img: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=300&q=80', category: 'oilseeds' },
-    // Spices
-    { type: 'chilli',     labelTe: 'ఎర్ర మిరప',          labelEn: 'Red Chilli',      img: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=300&q=80', category: 'spices' },
-    // Vegetables
-    { type: 'tomato',     labelTe: 'టమోటా',              labelEn: 'Tomato',          img: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=300&q=80', category: 'vegetables' },
-    { type: 'onion',      labelTe: 'ఉల్లిపాయ',           labelEn: 'Onion',           img: 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=300&q=80', category: 'vegetables' },
-    // Fruits
-    { type: 'banana',     labelTe: 'అరటి',               labelEn: 'Banana',          img: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=300&q=80', category: 'fruits' },
-    { type: 'mango',      labelTe: 'మామిడి',             labelEn: 'Mango',           img: 'https://images.unsplash.com/photo-1601493700631-2b16ec4b4716?auto=format&fit=crop&w=300&q=80', category: 'fruits' },
-    // Commercial
-    { type: 'cotton',     labelTe: 'పత్తి',               labelEn: 'Cotton',          img: 'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&fit=crop&w=300&q=80', category: 'commercial' },
-    { type: 'sugarcane',  labelTe: 'చెరకు',              labelEn: 'Sugarcane',       img: 'https://images.unsplash.com/photo-1589923188651-268a9765e432?auto=format&fit=crop&w=300&q=80', category: 'commercial' },
-  ];
+  const allCommodities: { type: CropType; labelTe: string; labelEn: string; img: string; category: CommodityCategory }[] =
+    OFFICIAL_AP_CROPS.map(c => ({
+      type: c.type,
+      labelTe: c.nameTe,
+      labelEn: c.nameEn,
+      img: c.imageUrl,
+      category: c.category
+    }));
 
   const categoryTabs: { key: CommodityCategory; labelEn: string; labelTe: string; emoji: string }[] = [
     { key: 'all',        labelEn: 'All Crops',  labelTe: 'అన్నీ',        emoji: '🌾' },

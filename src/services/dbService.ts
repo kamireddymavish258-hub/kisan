@@ -46,82 +46,88 @@ function lsSet<T>(key: string, value: T): void {
 
 /**
  * Authenticate a farmer by mobile + PIN.
- * Uses Supabase `profiles` table when configured, localStorage otherwise.
+ * Tries Supabase first if available; safely falls back to local storage
+ * if Supabase errors out or is unreachable.
  */
 export async function loginFarmer(
   mobile: string,
   pin: string
 ): Promise<UserProfile | null> {
-  if (!isSupabaseConfigured()) {
-    // Fallback: search in-memory / localStorage profiles
-    const profiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
-    return (
-      profiles.find(
-        (p) => p.mobile === mobile && p.pin === pin
-      ) ?? null
-    );
+  const cleanMobile = mobile.replace(/\D/g, '');
+
+  if (isSupabaseConfigured()) {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('mobile', cleanMobile)
+        .eq('pin', pin)
+        .maybeSingle();
+
+      if (!error && data) {
+        return data as UserProfile;
+      }
+    } catch (e) {
+      console.warn('[dbService] Supabase login error, falling back to local profiles:', e);
+    }
   }
 
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('mobile', mobile)
-    .eq('pin', pin)
-    .single();
-
-  if (error || !data) return null;
-  return data as UserProfile;
+  // Fallback: search in-memory / localStorage profiles
+  const profiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
+  return (
+    profiles.find(
+      (p) => p.mobile.replace(/\D/g, '') === cleanMobile && (p.pin || '1234') === pin
+    ) ?? null
+  );
 }
 
 /**
  * Register a new farmer profile + optionally seed their first farm & crop.
+ * Saves to localStorage immediately for instant resilience, then syncs to Supabase.
  */
 export async function registerFarmer(
   profile: UserProfile,
   farm?: Farm,
   crop?: Crop
 ): Promise<{ success: boolean; error?: string }> {
-  if (!isSupabaseConfigured()) {
-    // localStorage path
-    const profiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
-    if (profiles.some((p) => p.mobile === profile.mobile)) {
-      return { success: false, error: 'Mobile number already registered.' };
-    }
-    profiles.push(profile);
-    lsSet('kisan_profiles', profiles);
+  const cleanMobile = profile.mobile.replace(/\D/g, '');
 
-    if (farm) {
-      const farms = lsGet<Farm[]>('kisan_farms', initialFarms);
-      farms.push(farm);
-      lsSet('kisan_farms', farms);
-    }
-    if (crop) {
-      const crops = lsGet<Crop[]>('kisan_crops', initialCrops);
-      crops.push(crop);
-      lsSet('kisan_crops', crops);
-    }
-    return { success: true };
-  }
-
-  // Check duplicate mobile
-  const { data: existing } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('mobile', profile.mobile)
-    .maybeSingle();
-
-  if (existing) {
+  // 1. Check local storage duplicate
+  const localProfiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
+  if (localProfiles.some((p) => p.mobile.replace(/\D/g, '') === cleanMobile)) {
     return { success: false, error: 'Mobile number already registered.' };
   }
 
-  const { error: pe } = await supabase.from('profiles').insert(profile);
-  if (pe) return { success: false, error: pe.message };
+  // 2. Always persist to localStorage for instant local reliability
+  const updatedProfiles = [profile, ...localProfiles.filter(p => p.id !== profile.id)];
+  lsSet('kisan_profiles', updatedProfiles);
 
   if (farm) {
-    await supabase.from('farms').insert(farm);
+    const farms = lsGet<Farm[]>('kisan_farms', initialFarms);
+    lsSet('kisan_farms', [farm, ...farms.filter(f => f.id !== farm.id)]);
   }
   if (crop) {
-    await supabase.from('crops').insert(crop);
+    const crops = lsGet<Crop[]>('kisan_crops', initialCrops);
+    lsSet('kisan_crops', [crop, ...crops.filter(c => c.id !== crop.id)]);
+  }
+
+  // 3. Sync to Supabase in the background if configured
+  if (isSupabaseConfigured()) {
+    try {
+      const { data: existing } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('mobile', cleanMobile)
+        .maybeSingle();
+
+      if (!existing) {
+        await supabase.from('profiles').insert(profile);
+        if (farm) await supabase.from('farms').insert(farmToDb(farm));
+        if (crop) await supabase.from('crops').insert(cropToDb(crop));
+      }
+    } catch (err) {
+      console.warn('[dbService] Supabase sync deferred (local saved):', err);
+    }
   }
 
   return { success: true };
@@ -129,12 +135,21 @@ export async function registerFarmer(
 
 /** Fetch all profiles (admin view) */
 export async function fetchProfiles(): Promise<UserProfile[]> {
+  const local = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
   if (!isSupabaseConfigured()) {
-    return lsGet('kisan_profiles', initialProfiles);
+    return local;
   }
-  const { data, error } = await supabase.from('profiles').select('*');
-  if (error) return lsGet('kisan_profiles', initialProfiles);
-  return (data as UserProfile[]) ?? initialProfiles;
+  try {
+    const { data, error } = await supabase.from('profiles').select('*');
+    if (error || !data || data.length === 0) return local;
+
+    // Merge Supabase profiles with local ones, preferring latest
+    const localMap = new Map(local.map(p => [p.id, p]));
+    (data as UserProfile[]).forEach(p => localMap.set(p.id, p));
+    return Array.from(localMap.values());
+  } catch {
+    return local;
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

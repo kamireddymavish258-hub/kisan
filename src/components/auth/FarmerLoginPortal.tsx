@@ -15,11 +15,14 @@ import {
   AlertCircle,
   HelpCircle,
   Languages,
-  Users
+  Users,
+  Loader2,
+  Zap
 } from 'lucide-react';
 import { Language, UserProfile, Farm, Crop, CropType } from '../../types';
 import { AP_DISTRICT_COORDS } from '../../services/weatherService';
-import { speakText } from '../../services/speechService';
+import { OFFICIAL_AP_CROPS } from '../../data/cropCatalog';
+import { loginFarmer, registerFarmer } from '../../services/dbService';
 
 interface FarmerLoginPortalProps {
   lang: Language;
@@ -44,16 +47,12 @@ function getInitials(name: string): string {
   return name.trim().split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || '🌾';
 }
 
-const CROP_OPTIONS: { type: CropType; nameTe: string; nameEn: string; icon: string }[] = [
-  { type: 'paddy', nameTe: 'వరి (Paddy)', nameEn: 'Paddy', icon: '🌾' },
-  { type: 'chilli', nameTe: 'ఎర్ర మిరప (Chilli)', nameEn: 'Red Chilli', icon: '🌶️' },
-  { type: 'tomato', nameTe: 'టమోటా (Tomato)', nameEn: 'Tomato', icon: '🍅' },
-  { type: 'groundnut', nameTe: 'వేరుశనగ (Groundnut)', nameEn: 'Groundnut', icon: '🥜' },
-  { type: 'cotton', nameTe: 'పత్తి (Cotton)', nameEn: 'Cotton', icon: '☁️' },
-  { type: 'maize', nameTe: 'మొక్కజొన్న (Maize)', nameEn: 'Maize', icon: '🌽' },
-  { type: 'sugarcane', nameTe: 'చెరకు (Sugarcane)', nameEn: 'Sugarcane', icon: '🎋' },
-  { type: 'banana', nameTe: 'అరటి (Banana)', nameEn: 'Banana', icon: '🍌' },
-];
+const CROP_OPTIONS = OFFICIAL_AP_CROPS.map(c => ({
+  type: c.type,
+  nameTe: c.nameTe,
+  nameEn: c.nameEn,
+  icon: c.icon
+}));
 
 export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
   lang,
@@ -69,6 +68,7 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
   const [loginPin, setLoginPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   // Registration form state
   const [regName, setRegName] = useState('');
@@ -79,65 +79,110 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
   const [regVillage, setRegVillage] = useState('');
   const [regAcres, setRegAcres] = useState('3.0');
   const [regCrop, setRegCrop] = useState<CropType>('paddy');
-
   const [regError, setRegError] = useState<string | null>(null);
+  const [isRegistering, setIsRegistering] = useState(false);
 
   const districts = Object.keys(AP_DISTRICT_COORDS);
 
-  // Quick select an existing farmer account
-  const handleQuickSelect = (p: UserProfile) => {
+  // Quick select an existing farmer account and optionally log in immediately
+  const handleQuickSelect = async (p: UserProfile, directLogin: boolean = false) => {
     setLoginMobile(p.mobile);
     setLoginPin(p.pin || '1234');
     setLoginError(null);
+
+    if (directLogin) {
+      setIsLoading(true);
+      try {
+        const authed = await loginFarmer(p.mobile, p.pin || '1234');
+        onLogin(authed || p);
+      } catch (err) {
+        onLogin(p);
+      } finally {
+        setIsLoading(false);
+      }
+    }
   };
 
   // Perform login
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
 
     const cleanMobile = loginMobile.trim().replace(/\D/g, '');
     if (cleanMobile.length < 10) {
-      setLoginError(lang === 'te' ? 'దయచేసి 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.' : 'Please enter a valid 10-digit mobile number.');
+      setLoginError(
+        lang === 'te'
+          ? 'దయచేసి 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.'
+          : 'Please enter a valid 10-digit mobile number.'
+      );
       return;
     }
 
     if (!loginPin.trim()) {
-      setLoginError(lang === 'te' ? 'దయచేసి 4 అంకెల సెక్యూరిటీ పిన్ నమోదు చేయండి.' : 'Please enter your 4-digit PIN.');
-      return;
-    }
-
-    // Match profile
-    const matched = profiles.find(p => {
-      const pMobile = p.mobile.replace(/\D/g, '');
-      return pMobile === cleanMobile;
-    });
-
-    if (!matched) {
       setLoginError(
         lang === 'te'
-          ? 'ఈ మొబైల్ నంబర్‌తో రైతు ఖాతా కనుగొనబడలేదు. దయచేసి "కొత్త రైతు నమోదు" ఎంచుకోండి.'
-          : 'Farmer account not found with this mobile. Please register a new account.'
+          ? 'దయచేసి 4 అంకెల సెక్యూరిటీ పిన్ నమోదు చేయండి.'
+          : 'Please enter your 4-digit PIN.'
       );
       return;
     }
 
-    const expectedPin = matched.pin || '1234';
-    if (loginPin.trim() !== expectedPin) {
-      setLoginError(
-        lang === 'te'
-          ? 'తప్పు పిన్ (PIN). డిఫాల్ట్ డెమో పిన్: 1234.'
-          : 'Incorrect PIN. Default demo PIN is 1234.'
-      );
-      return;
-    }
+    setIsLoading(true);
+    try {
+      // 1. Try backend/db login
+      const matchedUser = await loginFarmer(cleanMobile, loginPin.trim());
 
-    // Success login
-    onLogin(matched);
+      if (matchedUser) {
+        onLogin(matchedUser);
+        return;
+      }
+
+      // 2. Try in-memory profiles prop
+      const fallbackUser = profiles.find(p => {
+        const pMobile = p.mobile.replace(/\D/g, '');
+        return pMobile === cleanMobile;
+      });
+
+      if (!fallbackUser) {
+        setLoginError(
+          lang === 'te'
+            ? 'ఈ మొబైల్ నంబర్‌తో ఖాతా కనుగొనబడలేదు. దయచేసి "కొత్త రైతు నమోదు" ఎంచుకోండి లేదా డెమో ఖాతాను ప్రయత్నించండి.'
+            : 'No farmer account found with this mobile. Please register or tap a demo profile above.'
+        );
+        return;
+      }
+
+      const expectedPin = fallbackUser.pin || '1234';
+      if (loginPin.trim() !== expectedPin) {
+        setLoginError(
+          lang === 'te'
+            ? 'తప్పు పిన్ (PIN). డిఫాల్ట్ డెమో పిన్: 1234.'
+            : 'Incorrect PIN. Default demo PIN is 1234.'
+        );
+        return;
+      }
+
+      onLogin(fallbackUser);
+    } catch (err) {
+      console.warn('Login error:', err);
+      // If error occurs, check local profiles
+      const fallbackUser = profiles.find(p => p.mobile.replace(/\D/g, '') === cleanMobile);
+      if (fallbackUser && (fallbackUser.pin || '1234') === loginPin.trim()) {
+        onLogin(fallbackUser);
+      } else {
+        setLoginError(
+          lang === 'te'
+            ? 'లాగిన్ లోపం సంభవించింది. దయచేసి మళ్లీ ప్రయత్నించండి.'
+            : 'Login failed. Please verify credentials or tap a demo profile.'
+        );
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // Perform registration
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegError(null);
 
@@ -152,13 +197,18 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       return;
     }
 
-    // Check if mobile already exists
+    // Check if mobile already exists locally
     const exists = profiles.some(p => p.mobile.replace(/\D/g, '') === cleanMobile);
     if (exists) {
-      setRegError(lang === 'te' ? 'ఈ మొబైల్ నంబర్‌తో ఇప్పటికే ఖాతా ఉంది. దయచేసి లాగిన్ అవ్వండి.' : 'An account with this mobile already exists. Please log in.');
+      setRegError(
+        lang === 'te'
+          ? 'ఈ మొబైల్ నంబర్‌తో ఇప్పటికే ఖాతా ఉంది. దయచేసి లాగిన్ అవ్వండి.'
+          : 'An account with this mobile already exists. Please log in.'
+      );
       return;
     }
 
+    setIsRegistering(true);
     const cleanPin = regPin.trim() || '1234';
     const newUserId = `farmer-${Date.now()}`;
     const newFarmId = `farm-${Date.now()}`;
@@ -214,35 +264,43 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       status: 'active'
     };
 
-    onRegister(newProfile, initialFarm, initialCrop);
+    try {
+      await registerFarmer(newProfile, initialFarm, initialCrop);
+      onRegister(newProfile, initialFarm, initialCrop);
+    } catch (err) {
+      console.warn('Registration sync error:', err);
+      onRegister(newProfile, initialFarm, initialCrop);
+    } finally {
+      setIsRegistering(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#072414] via-[#0d3b20] to-[#082816] text-slate-100 flex flex-col justify-between relative overflow-hidden select-none">
+    <div className="min-h-screen bg-gradient-to-br from-[#062012] via-[#0d3b20] to-[#082816] text-slate-100 flex flex-col justify-between relative overflow-hidden select-none">
       
       {/* Ambient Agricultural Glow Orbs */}
-      <div className="absolute top-[-100px] left-[-100px] w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
+      <div className="absolute top-[-100px] left-[-100px] w-96 h-96 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
       <div className="absolute bottom-[-100px] right-[-100px] w-96 h-96 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
 
       {/* Top Navbar Header */}
-      <header className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex items-center justify-between">
+      <header className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between">
         
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 flex items-center justify-center text-emerald-950 text-2xl font-black shadow-lg shadow-amber-400/20 border border-amber-200">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 flex items-center justify-center text-emerald-950 text-2xl font-black shadow-lg shadow-amber-400/20 border border-amber-200">
             🌱
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black text-white tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
                 {lang === 'te' ? 'కిసాన్ సేతు' : 'KisanSethu'}
               </h1>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-400 text-emerald-950 shadow-xs">
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-400 text-emerald-950 shadow-xs hidden sm:inline-block">
                 AP 26 Districts
               </span>
             </div>
-            <p className="text-xs text-emerald-300 font-semibold">
-              {lang === 'te' ? 'రైతు భవితకు సురక్షిత డిజిటల్ వారధి' : 'Secure Digital Agriculture Gateway'}
+            <p className="text-[11px] sm:text-xs text-emerald-300 font-semibold">
+              {lang === 'te' ? 'రైతు భవితకు సురక్షిత డిజిటల్ వారధి' : 'Andhra Pradesh Smart Agriculture Gateway'}
             </p>
           </div>
         </div>
@@ -251,23 +309,23 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={() => onLanguageChange(lang === 'te' ? 'en' : 'te')}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-black text-xs transition-colors cursor-pointer shadow-xs"
+            className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs active:scale-95"
           >
-            <Languages className="w-4 h-4 text-amber-300" />
-            <span>{lang === 'te' ? 'English కి మార్చండి' : 'తెలుగు'}</span>
+            <Languages className="w-3.5 h-3.5 text-amber-300" />
+            <span>{lang === 'te' ? 'English' : 'తెలుగు'}</span>
           </button>
         </div>
       </header>
 
       {/* Main Authentication Card */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-xl bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl border border-emerald-500/20 text-slate-900 overflow-hidden flex flex-col animate-scaleUp">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-4 sm:py-8">
+        <div className="w-full max-w-xl bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl border border-emerald-500/20 text-slate-900 overflow-hidden flex flex-col">
           
           {/* Segmented Top Tabs */}
           <div className="grid grid-cols-2 p-2 bg-emerald-950/10 border-b border-emerald-900/10">
             <button
               onClick={() => { setTab('login'); setLoginError(null); }}
-              className={`py-3 px-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`py-2.5 sm:py-3 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 tab === 'login'
                   ? 'bg-gradient-to-r from-emerald-900 to-emerald-800 text-white shadow-md'
                   : 'text-emerald-950 hover:bg-white/60'
@@ -278,7 +336,7 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
             </button>
             <button
               onClick={() => { setTab('register'); setRegError(null); }}
-              className={`py-3 px-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`py-2.5 sm:py-3 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 tab === 'register'
                   ? 'bg-gradient-to-r from-emerald-900 to-emerald-800 text-white shadow-md'
                   : 'text-emerald-950 hover:bg-white/60'
@@ -289,68 +347,91 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
             </button>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
+          <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
 
             {/* TAB 1: LOGIN */}
             {tab === 'login' && (
-              <form onSubmit={handleLoginSubmit} className="space-y-5">
+              <form onSubmit={handleLoginSubmit} className="space-y-4 sm:space-y-5">
                 
                 <div className="text-center space-y-1">
-                  <h2 className="text-2xl font-black text-emerald-950">
-                    {lang === 'te' ? 'మీ రైతు ఖాతాలోకి లాగిన్ అవ్వండి' : 'Log in to your Farm Account'}
+                  <h2 className="text-xl sm:text-2xl font-black text-emerald-950">
+                    {lang === 'te' ? 'మీ రైతు ఖాతాలోకి లాగిన్ అవ్వండి' : 'Log In to Farm Dashboard'}
                   </h2>
                   <p className="text-xs text-slate-500 font-semibold">
                     {lang === 'te'
-                      ? 'మొబైల్ నంబర్ మరియు 4 అంకెల పిన్ (PIN) నమోదు చేయండి'
-                      : 'Enter your 10-digit mobile number and 4-digit secret PIN'}
+                      ? 'మొబైల్ నంబర్ మరియు 4 అంకెల పిన్ నమోదు చేయండి'
+                      : 'Enter 10-digit mobile number and 4-digit PIN'}
                   </p>
                 </div>
 
-                {/* Quick Select One-Click Test Accounts */}
-                <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3.5 space-y-2">
+                {/* Instant Guest / 1-Tap Access Header */}
+                <div className="bg-emerald-50/90 border border-emerald-200/90 rounded-2xl p-3 sm:p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between text-xs font-black text-emerald-950 uppercase tracking-wide">
                     <span className="flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-emerald-700" />
-                      {lang === 'te' ? 'నమూనా రైతు ఖాతాలు (1-ట్యాప్ ఎంపిక):' : 'Demo Farmer Accounts (1-Tap Select):'}
+                      {lang === 'te' ? 'నమూనా ఖాతాలు (1-ట్యాప్ లాగిన్):' : 'Demo Farmer Accounts (1-Tap):'}
                     </span>
-                    <span className="text-[10px] text-emerald-700 font-bold lowercase">PIN: 1234</span>
+                    <span className="text-[10px] text-emerald-700 font-bold lowercase bg-emerald-100/80 px-2 py-0.5 rounded-full">
+                      PIN: 1234
+                    </span>
                   </div>
 
+                  {/* Demo Profile Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {profiles.slice(0, 3).map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleQuickSelect(p)}
-                        className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
-                          loginMobile === p.mobile
-                            ? 'bg-emerald-900 text-white border-emerald-950 shadow-xs scale-[1.02]'
-                            : 'bg-white hover:bg-emerald-100/60 border-emerald-200 text-emerald-950'
-                        }`}
-                      >
-                        <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center font-black text-white text-xs ${getInitialsColor(p.name)}`}>
-                          {getInitials(p.name)}
-                        </div>
-                        <div className="truncate">
-                          <div className="text-xs font-black truncate">
-                            {lang === 'te' ? p.nameTe : p.name}
+                    {profiles.slice(0, 3).map((p) => {
+                      const isSelected = loginMobile === p.mobile;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handleQuickSelect(p, false)}
+                          className={`p-2 rounded-xl border text-left flex items-center justify-between sm:flex-col sm:items-start gap-2 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-900 text-white border-emerald-950 shadow-md scale-[1.01]'
+                              : 'bg-white hover:bg-emerald-100/70 border-emerald-200 text-emerald-950'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center font-black text-white text-[10px] ${getInitialsColor(p.name)}`}>
+                              {getInitials(p.name)}
+                            </div>
+                            <div className="truncate">
+                              <div className="text-xs font-black truncate max-w-[120px]">
+                                {lang === 'te' ? p.nameTe : p.name}
+                              </div>
+                              <div className={`text-[10px] font-medium truncate ${isSelected ? 'text-emerald-200' : 'text-slate-500'}`}>
+                                📍 {p.district}
+                              </div>
+                            </div>
                           </div>
-                          <div className={`text-[10px] font-semibold truncate ${loginMobile === p.mobile ? 'text-emerald-200' : 'text-slate-500'}`}>
-                            📍 {p.district}
+
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleQuickSelect(p, true);
+                            }}
+                            className={`text-[10px] font-black px-2 py-1 rounded-lg border transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-amber-400 text-emerald-950 border-amber-300'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-200'
+                            }`}
+                            title="Direct Login"
+                          >
+                            {lang === 'te' ? 'వెంటనే ప్రవేశం ⚡' : 'Enter ⚡'}
                           </div>
-                        </div>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 {/* Mobile Number Field */}
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-emerald-950 mb-1.5">
+                  <label className="block text-xs font-black uppercase tracking-wider text-emerald-950 mb-1">
                     {lang === 'te' ? '📱 మొబైల్ నంబర్' : '📱 Mobile Number'}
                   </label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-sm">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-sm">
                       +91
                     </span>
                     <input
@@ -359,19 +440,19 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                       value={loginMobile}
                       onChange={(e) => setLoginMobile(e.target.value.replace(/\D/g, ''))}
                       placeholder="9848022334"
-                      className="w-full pl-14 pr-4 py-3 rounded-2xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-bold text-base outline-none transition-all shadow-xs"
+                      className="w-full pl-12 pr-4 py-2.5 sm:py-3 rounded-2xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-bold text-base outline-none transition-all shadow-xs"
                     />
                   </div>
                 </div>
 
                 {/* 4-Digit Security PIN */}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-black uppercase tracking-wider text-emerald-950">
                       {lang === 'te' ? '🔒 4 అంకెల సెక్యూరిటీ పిన్ (PIN)' : '🔒 4-Digit Security PIN'}
                     </label>
                     <span className="text-[11px] text-emerald-700 font-bold">
-                      {lang === 'te' ? 'డిఫాల్ట్ పిన్: 1234' : 'Default demo PIN: 1234'}
+                      {lang === 'te' ? 'డెమో పిన్: 1234' : 'Default demo PIN: 1234'}
                     </span>
                   </div>
                   <div className="relative">
@@ -381,12 +462,12 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                       value={loginPin}
                       onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, ''))}
                       placeholder="••••"
-                      className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-black text-xl tracking-widest outline-none transition-all shadow-xs"
+                      className="w-full px-4 py-2.5 sm:py-3 rounded-2xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-black text-xl tracking-widest outline-none transition-all shadow-xs"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPin(v => !v)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
                     >
                       {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
@@ -395,7 +476,7 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
 
                 {/* Error Banner */}
                 {loginError && (
-                  <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-950 text-xs font-bold flex items-start gap-2.5">
+                  <div className="p-3 sm:p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-950 text-xs font-bold flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
                     <span>{loginError}</span>
                   </div>
@@ -404,11 +485,37 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                 {/* Submit Login Button */}
                 <button
                   type="submit"
-                  className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 hover:from-emerald-800 hover:to-emerald-900 text-white font-black text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/25 transition-all cursor-pointer active:scale-[0.99]"
+                  disabled={isLoading}
+                  className="w-full py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 hover:from-emerald-800 hover:to-emerald-900 text-white font-black text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/25 transition-all cursor-pointer active:scale-[0.99] disabled:opacity-70"
                 >
-                  <span>{lang === 'te' ? 'పొలం ఖాతాలోకి ప్రవేశించండి' : 'Sign In to Farm Dashboard'}</span>
-                  <ArrowRight className="w-5 h-5" />
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>{lang === 'te' ? 'లాగిన్ అవుతోంది...' : 'Signing In...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{lang === 'te' ? 'పొలం ఖాతాలోకి ప్రవేశించండి' : 'Sign In to Farm Dashboard'}</span>
+                      <ArrowRight className="w-5 h-5" />
+                    </>
+                  )}
                 </button>
+
+                {/* 1-Click Fast Guest Entry */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSelect(profiles[0], true)}
+                    className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300/80 text-amber-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 text-amber-600 fill-amber-500" />
+                    <span>
+                      {lang === 'te'
+                        ? 'త్వరిత డెమో ప్రవేశం (రామయ్య నాయుడు - గుంటూరు)'
+                        : 'Quick Demo Access (Ramayya Naidu - Guntur)'}
+                    </span>
+                  </button>
+                </div>
 
                 {/* Switch to Register */}
                 <div className="text-center pt-2">
@@ -428,10 +535,10 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
 
             {/* TAB 2: REGISTER */}
             {tab === 'register' && (
-              <form onSubmit={handleRegisterSubmit} className="space-y-4">
+              <form onSubmit={handleRegisterSubmit} className="space-y-3.5 sm:space-y-4">
                 
                 <div className="text-center space-y-1">
-                  <h2 className="text-2xl font-black text-emerald-950">
+                  <h2 className="text-xl sm:text-2xl font-black text-emerald-950">
                     {lang === 'te' ? 'కొత్త రైతు నమోదు (Sign Up)' : 'Register New Farmer Account'}
                   </h2>
                   <p className="text-xs text-slate-500 font-semibold">
@@ -569,8 +676,6 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                   </div>
                 </div>
 
-
-
                 {/* Registration Error */}
                 {regError && (
                   <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-950 text-xs font-bold flex items-start gap-2">
@@ -582,10 +687,20 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                 {/* Register Submit Button */}
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 hover:from-emerald-800 hover:to-emerald-900 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/25 transition-all cursor-pointer active:scale-[0.99]"
+                  disabled={isRegistering}
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 hover:from-emerald-800 hover:to-emerald-900 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/25 transition-all cursor-pointer active:scale-[0.99] disabled:opacity-70"
                 >
-                  <UserPlus className="w-4 h-4" />
-                  <span>{lang === 'te' ? 'రైతు ఖాతా సృష్టించి ప్రవేశించండి' : 'Create Account & Enter Farm'}</span>
+                  {isRegistering ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{lang === 'te' ? 'ఖాతా సృష్టించబడుతోంది...' : 'Creating Account...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" />
+                      <span>{lang === 'te' ? 'రైతు ఖాతా సృష్టించి ప్రవేశించండి' : 'Create Account & Enter Farm'}</span>
+                    </>
+                  )}
                 </button>
 
                 {/* Switch to Login */}

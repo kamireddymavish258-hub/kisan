@@ -76,31 +76,31 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-emerald-900/10 shadow-[0_4px_20px_-4px_rgba(15,45,31,0.06)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
-          
+
           {/* Logo & Brand Identity */}
-          <div 
-            className="flex items-center gap-3.5 cursor-pointer group" 
+          <div
+            className="flex items-center gap-2.5 sm:gap-3.5 cursor-pointer group"
             onClick={() => onModeChange('simple')}
           >
             <div className="relative">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-800 via-emerald-900 to-[#0d2818] flex items-center justify-center shadow-lg shadow-emerald-950/25 text-2xl border border-emerald-500/30 group-hover:scale-105 group-hover:rotate-3 transition-all duration-300">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-800 via-emerald-900 to-[#0d2818] flex items-center justify-center shadow-lg shadow-emerald-950/25 text-xl sm:text-2xl border border-emerald-500/30 group-hover:scale-105 transition-all">
                 🌱
               </div>
-              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center text-[8px] font-black shadow-sm">
+              <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center text-[7px] sm:text-[8px] font-black shadow-sm">
                 ★
               </span>
             </div>
 
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl font-black tracking-tight text-emerald-950 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-800 bg-clip-text">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-lg sm:text-2xl font-black tracking-tight text-emerald-950 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-800 bg-clip-text">
                   {lang === 'te' ? 'కిసాన్ సేతు' : 'KisanSethu'}
                 </span>
-                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-100 to-amber-200 text-amber-900 font-extrabold border border-amber-300/80 shadow-xs">
-                  v2.0 AP
+                <span className="text-[9px] sm:text-[10px] uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-100 to-amber-200 text-amber-900 font-extrabold border border-amber-300/80 shadow-xs">
+                  AP
                 </span>
               </div>
-              <p className="text-[12px] font-semibold text-emerald-800/80 hidden sm:block tracking-wide">
+              <p className="text-[11px] sm:text-[12px] font-semibold text-emerald-800/80 hidden sm:block tracking-wide">
                 {t.appTagline}
               </p>
             </div>
@@ -110,11 +110,10 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden md:flex items-center bg-emerald-50/90 p-1.5 rounded-2xl border border-emerald-200/70 shadow-inner">
             <button
               onClick={() => onModeChange('simple')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-extrabold transition-all duration-200 cursor-pointer ${
-                mode === 'simple'
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-extrabold transition-all duration-200 cursor-pointer ${mode === 'simple'
                   ? 'bg-gradient-to-r from-emerald-900 to-emerald-800 text-white shadow-md shadow-emerald-950/25 scale-[1.02]'
                   : 'text-emerald-900/80 hover:text-emerald-950 hover:bg-emerald-100/60'
-              }`}
+                }`}
               title={t.modeSimpleDesc}
             >
               <span className="text-base">🖼️</span>
@@ -123,11 +122,10 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               onClick={() => onModeChange('standard')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-extrabold transition-all duration-200 cursor-pointer ${
-                mode === 'standard'
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-extrabold transition-all duration-200 cursor-pointer ${mode === 'standard'
                   ? 'bg-gradient-to-r from-emerald-900 to-emerald-800 text-white shadow-md shadow-emerald-950/25 scale-[1.02]'
                   : 'text-emerald-900/80 hover:text-emerald-950 hover:bg-emerald-100/60'
-              }`}
+                }`}
               title={t.modeStandardDesc}
             >
               <LayoutDashboard className="w-4 h-4 text-emerald-300" />
@@ -139,11 +137,10 @@ export const Header: React.FC<HeaderProps> = ({
                 onModeChange('voice');
                 onOpenVoiceModal();
               }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-extrabold transition-all duration-200 cursor-pointer ${
-                mode === 'voice'
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-extrabold transition-all duration-200 cursor-pointer ${mode === 'voice'
                   ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 shadow-md shadow-amber-500/30 scale-[1.02]'
                   : 'text-emerald-900/80 hover:text-emerald-950 hover:bg-amber-100/60'
-              }`}
+                }`}
               title={t.modeVoiceDesc}
             >
               <Mic className="w-4 h-4 text-amber-700" />
@@ -152,18 +149,14 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Right Controls: Voice Button, Language Toggle & Interactive Profile Switcher */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            
+          <div className="flex items-center gap-1.5 sm:gap-3">
+
             {/* Quick Voice Assistant Trigger with Radar Pulse */}
             <button
               onClick={onOpenVoiceModal}
-              className="relative p-2.5 sm:px-4 sm:py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-300 to-amber-400 text-emerald-950 font-black text-sm flex items-center gap-2 shadow-lg shadow-amber-500/25 hover:shadow-amber-500/40 hover:scale-105 active:scale-95 transition-all duration-200 border border-amber-200/90 cursor-pointer"
+              className="relative p-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-amber-400 via-amber-300 to-amber-400 text-emerald-950 font-black text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-md sm:shadow-lg shadow-amber-500/25 active:scale-95 transition-all border border-amber-200/90 cursor-pointer"
               title="Speak in Telugu or English"
             >
-              <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-900 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-900"></span>
-              </span>
               <Mic className="w-4 h-4 text-emerald-950" />
               <span className="hidden sm:inline font-black tracking-tight">
                 {lang === 'te' ? 'వాయిస్ సాయం' : 'Voice AI'}
@@ -173,11 +166,11 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Language Switcher */}
             <button
               onClick={() => onLanguageChange(lang === 'te' ? 'en' : 'te')}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/95 border border-emerald-200 text-emerald-950 hover:bg-emerald-50 font-extrabold text-sm shadow-xs hover:shadow-sm transition-all duration-150 cursor-pointer"
+              className="flex items-center gap-1 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-white/95 border border-emerald-200 text-emerald-950 hover:bg-emerald-50 font-extrabold text-xs sm:text-sm shadow-xs transition-all cursor-pointer"
               title={t.selectLanguage}
             >
-              <Languages className="w-4 h-4 text-emerald-700" />
-              <span className="tracking-wide">{lang === 'te' ? 'English' : 'తెలుగు'}</span>
+              <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-700" />
+              <span className="tracking-wide text-xs sm:text-sm">{lang === 'te' ? 'EN' : 'తెలుగు'}</span>
             </button>
 
             {/* Profile / Role Selector with Clickable Dropdown Menu */}
@@ -185,14 +178,13 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setIsProfileMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-2xl bg-emerald-50/90 hover:bg-emerald-100/90 border border-emerald-200/90 transition-all text-left shadow-xs cursor-pointer active:scale-95 select-none"
+                className="flex items-center gap-1.5 sm:gap-2 p-1 sm:pl-2 sm:pr-3 sm:py-1.5 rounded-xl sm:rounded-2xl bg-emerald-50/90 hover:bg-emerald-100/90 border border-emerald-200/90 transition-all text-left shadow-xs cursor-pointer active:scale-95 select-none"
                 aria-expanded={isProfileMenuOpen}
               >
-                <div className={`relative w-9 h-9 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-xs border-2 border-white/50 ${getInitialsColor(currentProfile.name)}`}>
+                <div className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center font-black text-white text-xs sm:text-sm shadow-xs border-2 border-white/50 ${getInitialsColor(currentProfile.name)}`}>
                   {getInitials(currentProfile.name)}
-                  <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                    currentProfile.role === 'admin' ? 'bg-sky-500' : 'bg-emerald-500'
-                  }`}></span>
+                  <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border-2 border-white ${currentProfile.role === 'admin' ? 'bg-sky-500' : 'bg-emerald-500'
+                    }`}></span>
                 </div>
 
                 <div className="hidden lg:block text-xs leading-tight">
@@ -214,7 +206,7 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Profile Dropdown Menu with Click & Create Farmer Actions */}
               {isProfileMenuOpen && (
-                <div className="absolute right-0 mt-2.5 w-80 bg-white/98 backdrop-blur-2xl rounded-3xl shadow-2xl border border-emerald-200/90 py-3 z-50 animate-fadeIn">
+                <div className="absolute right-0 mt-2.5 w-[calc(100vw-24px)] max-w-sm sm:w-80 bg-white/98 backdrop-blur-2xl rounded-2xl sm:rounded-3xl shadow-2xl border border-emerald-200/90 py-3 z-50 animate-fadeIn">
                   <div className="px-4 py-1.5 flex items-center justify-between">
                     <span className="text-[10px] font-black text-emerald-900/60 uppercase tracking-wider flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5" />
@@ -237,17 +229,15 @@ export const Header: React.FC<HeaderProps> = ({
                             onProfileChange(p);
                             setIsProfileMenuOpen(false);
                           }}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left text-sm transition-all cursor-pointer ${
-                            isSelected
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left text-sm transition-all cursor-pointer ${isSelected
                               ? 'bg-emerald-50 font-bold text-emerald-950 border border-emerald-300 shadow-xs'
                               : 'text-slate-700 hover:bg-emerald-50/50 hover:text-emerald-950'
-                          }`}
+                            }`}
                         >
                           <div className={`relative flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-xs ${getInitialsColor(p.name)}`}>
                             {getInitials(p.name)}
-                            <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white ${
-                              p.role === 'admin' ? 'bg-sky-500' : 'bg-emerald-500'
-                            }`}></span>
+                            <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white ${p.role === 'admin' ? 'bg-sky-500' : 'bg-emerald-500'
+                              }`}></span>
                           </div>
 
                           <div className="flex-1 overflow-hidden">
@@ -311,18 +301,16 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex md:hidden items-center justify-around py-2.5 border-t border-emerald-100/60 bg-white/90">
           <button
             onClick={() => onModeChange('simple')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-              mode === 'simple' ? 'bg-emerald-900 text-white shadow-sm' : 'text-emerald-900 bg-emerald-50/70'
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${mode === 'simple' ? 'bg-emerald-900 text-white shadow-sm' : 'text-emerald-900 bg-emerald-50/70'
+              }`}
           >
             <span>🖼️</span>
             <span>{t.modeSimple}</span>
           </button>
           <button
             onClick={() => onModeChange('standard')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-              mode === 'standard' ? 'bg-emerald-900 text-white shadow-sm' : 'text-emerald-900 bg-emerald-50/70'
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${mode === 'standard' ? 'bg-emerald-900 text-white shadow-sm' : 'text-emerald-900 bg-emerald-50/70'
+              }`}
           >
             <LayoutDashboard className="w-3.5 h-3.5" />
             <span>{t.modeStandard}</span>
@@ -332,9 +320,8 @@ export const Header: React.FC<HeaderProps> = ({
               onModeChange('voice');
               onOpenVoiceModal();
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-              mode === 'voice' ? 'bg-amber-400 text-emerald-950 shadow-sm' : 'text-emerald-900 bg-amber-50'
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${mode === 'voice' ? 'bg-amber-400 text-emerald-950 shadow-sm' : 'text-emerald-900 bg-amber-50'
+              }`}
           >
             <Mic className="w-3.5 h-3.5 text-amber-700" />
             <span>{t.modeVoice}</span>
