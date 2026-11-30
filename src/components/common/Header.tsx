@@ -83,8 +83,12 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onModeChange('simple')}
           >
             <div className="relative">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-800 via-emerald-900 to-[#0d2818] flex items-center justify-center shadow-lg shadow-emerald-950/25 text-xl sm:text-2xl border border-emerald-500/30 group-hover:scale-105 transition-all">
-                🌱
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-white p-1 flex items-center justify-center shadow-md shadow-emerald-950/20 border border-emerald-600/30 group-hover:scale-105 transition-all overflow-hidden">
+                <img
+                  src="/kisansethu-logo.jpg"
+                  alt="KisanSethu Logo"
+                  className="w-full h-full object-contain mix-blend-multiply"
+                />
               </div>
               <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center text-[7px] sm:text-[8px] font-black shadow-sm">
                 ★

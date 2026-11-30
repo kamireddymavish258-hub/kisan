@@ -61,7 +61,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'text-emerald-950/70 hover:text-emerald-950 hover:bg-emerald-50/70 border border-transparent'
                   }`}
               >
-                <span className={`text-sm transition-transform ${isActive ? 'scale-110' : ''}`}>{item.teIcon}</span>
+                <Icon className={`w-4 h-4 flex-shrink-0 transition-transform ${isActive ? 'scale-110 text-amber-300' : 'text-emerald-700'}`} />
                 <span className="tracking-wide">{item.label}</span>
                 {isActive && (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 ml-0.5 animate-pulse"></span>

@@ -287,8 +287,12 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
         
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 flex items-center justify-center text-emerald-950 text-2xl font-black shadow-lg shadow-amber-400/20 border border-amber-200">
-            🌱
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white p-1 flex items-center justify-center shadow-lg shadow-amber-400/20 border border-amber-200 overflow-hidden">
+            <img
+              src="/kisansethu-logo.jpg"
+              alt="KisanSethu Logo"
+              className="w-full h-full object-contain mix-blend-multiply"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -367,6 +371,15 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
               <form onSubmit={handleLoginSubmit} className="space-y-4 sm:space-y-5">
                 
                 <div className="text-center space-y-1">
+                  <div className="flex justify-center mb-1">
+                    <div className="w-16 h-16 rounded-2xl bg-emerald-50/90 p-1.5 border border-emerald-200/80 shadow-xs flex items-center justify-center overflow-hidden">
+                      <img
+                        src="/kisansethu-logo.jpg"
+                        alt="KisanSethu Logo"
+                        className="w-full h-full object-contain mix-blend-multiply"
+                      />
+                    </div>
+                  </div>
                   <h2 className="text-xl sm:text-2xl font-black text-emerald-950">
                     {lang === 'te' ? 'మీ రైతు ఖాతాలోకి లాగిన్ అవ్వండి' : 'Log In to Farm Dashboard'}
                   </h2>
