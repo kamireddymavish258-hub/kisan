@@ -70,7 +70,7 @@ export default async function handler(request: Request): Promise<Response> {
   try {
     const endpoint = `https://api.data.gov.in/resource/${DATAGOV_RESOURCE_ID}?api-key=${encodeURIComponent(
       datagovKey
-    )}&format=json&limit=500&filters%5Bstate%5D=Andhra%20Pradesh`;
+    )}&format=json&limit=1000&filters%5Bstate%5D=Andhra%20Pradesh`;
 
     const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
     if (!res.ok) {
@@ -151,3 +151,4 @@ export default async function handler(request: Request): Promise<Response> {
     });
   }
 }
+

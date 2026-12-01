@@ -9,10 +9,10 @@ interface CommodityInfo {
 
 function identifyCommodity(s: string, original: string): CommodityInfo {
   // Pulses
-  if (s.includes('bengal gram') || (s.includes('gram') && s.includes('whole'))) return { cropType: 'bengal_gram', commodityTe: 'శనగలు (బెంగాల్ గ్రామ్)', category: 'pulses' };
-  if (s.includes('red gram') || s.includes('arhar') || (s.includes('tur') && !s.includes('turmeric'))) return { cropType: 'red_gram', commodityTe: 'కంది పప్పు (రెడ్ గ్రామ్)', category: 'pulses' };
-  if (s.includes('black gram') || s.includes('urd') || s.includes('urad')) return { cropType: 'black_gram', commodityTe: 'మినుములు (బ్లాక్ గ్రామ్)', category: 'pulses' };
-  if (s.includes('green gram') || s.includes('moong') || s.includes('mung')) return { cropType: 'green_gram', commodityTe: 'పెసలు (గ్రీన్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('bengal gram') || s.includes('bengalgram') || (s.includes('gram') && s.includes('whole'))) return { cropType: 'bengal_gram', commodityTe: 'శనగలు (బెంగాల్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('red gram') || s.includes('redgram') || s.includes('arhar') || (s.includes('tur') && !s.includes('turmeric'))) return { cropType: 'red_gram', commodityTe: 'కంది పప్పు (రెడ్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('black gram') || s.includes('blackgram') || s.includes('urd') || s.includes('urad')) return { cropType: 'black_gram', commodityTe: 'మినుములు (బ్లాక్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('green gram') || s.includes('greengram') || s.includes('moong') || s.includes('mung')) return { cropType: 'green_gram', commodityTe: 'పెసలు (గ్రీన్ గ్రామ్)', category: 'pulses' };
   // Cereals & Millets
   if (s.includes('paddy') || s.includes('rice') || s.includes('samba') || s.includes('sona')) return { cropType: 'paddy', commodityTe: 'వరి (ధాన్యం)', category: 'cereals' };
   if (s.includes('maize') || s.includes('corn')) return { cropType: 'maize', commodityTe: 'మొక్కజొన్న', category: 'cereals' };
@@ -24,7 +24,7 @@ function identifyCommodity(s: string, original: string): CommodityInfo {
   if (s.includes('turmeric') || s.includes('haldi')) return { cropType: 'other', commodityTe: 'పసుపు (హల్దీ)', category: 'spices' };
   if (s.includes('tamarind') || s.includes('imli')) return { cropType: 'other', commodityTe: 'చింతపండు', category: 'spices' };
   // Oilseeds
-  if (s.includes('groundnut') || s.includes('peanut')) return { cropType: 'groundnut', commodityTe: 'వేరుశనగ', category: 'oilseeds' };
+  if (s.includes('groundnut') || s.includes('ground nut') || s.includes('peanut')) return { cropType: 'groundnut', commodityTe: 'వేరుశనగ', category: 'oilseeds' };
   if (s.includes('castor')) return { cropType: 'castor', commodityTe: 'ఆముదం విత్తనాలు', category: 'oilseeds' };
   if (s.includes('sesame') || s.includes('til') || s.includes('gingelly')) return { cropType: 'other', commodityTe: 'నువ్వులు (నల్లనువ్వులు)', category: 'oilseeds' };
   if (s.includes('sunflower')) return { cropType: 'other', commodityTe: 'పొద్దుతిరుగుడు గింజలు', category: 'oilseeds' };
@@ -104,7 +104,7 @@ export async function testDataGovApiKey(apiKey: string): Promise<{
   const cleanKey = apiKey.trim();
 
   try {
-    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?api-key=${encodeURIComponent(cleanKey)}&format=json&limit=5&filters%5Bstate%5D=Andhra%20Pradesh`;
+    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?api-key=${encodeURIComponent(cleanKey)}&format=json&limit=1000&filters%5Bstate%5D=Andhra%20Pradesh`;
     const response = await fetch(endpoint);
 
     if (response.status === 429) {
@@ -216,10 +216,10 @@ export async function fetchLiveMandiPricesWithStatus(): Promise<{
   const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   try {
-    // Request up to 500 records so all AP districts and commodity auctions are covered.
+    // Request up to 1000 records (max page size on data.gov.in) so all AP districts and commodity auctions are covered.
     // If apiKey is absent in browser, /api/datagov proxy injects server-side DATAGOV_API_KEY.
     const keyParam = apiKey ? `&api-key=${encodeURIComponent(apiKey)}` : '';
-    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?format=json&limit=500&filters%5Bstate%5D=Andhra%20Pradesh${keyParam}`;
+    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?format=json&limit=1000&filters%5Bstate%5D=Andhra%20Pradesh${keyParam}`;
     const res = await fetch(endpoint);
 
     if (res.status === 401 || res.status === 403) {
