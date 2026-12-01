@@ -3,14 +3,10 @@ import {
   Sprout,
   Plus,
   Calendar,
-  Layers,
-  MapPin,
-  Clock,
-  CheckCircle2,
-  ChevronRight,
-  TrendingUp,
   X,
-  Sparkles
+  Archive,
+  RotateCcw,
+  CheckCircle2
 } from 'lucide-react';
 import { Language, Farm, Crop, CropStage, CropType } from '../../types';
 import { translations } from '../../i18n/translations';
@@ -23,6 +19,8 @@ interface CropManagementModuleProps {
   onAddFarm: (farm: Omit<Farm, 'id'>) => void;
   onAddCrop: (crop: Omit<Crop, 'id'>) => void;
   onUpdateCropStage: (cropId: string, newStage: CropStage) => void;
+  onRemoveCrop?: (cropId: string) => void;
+  onRestoreCrop?: (cropId: string) => void;
 }
 
 export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
@@ -31,13 +29,17 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
   lang,
   onAddFarm,
   onAddCrop,
-  onUpdateCropStage
+  onUpdateCropStage,
+  onRemoveCrop,
+  onRestoreCrop
 }) => {
   const t = translations[lang];
 
   const [selectedFarmId, setSelectedFarmId] = useState<string>('all');
   const [isAddFarmOpen, setIsAddFarmOpen] = useState(false);
   const [isAddCropOpen, setIsAddCropOpen] = useState(false);
+  const [confirmRemoveCropId, setConfirmRemoveCropId] = useState<string | null>(null);
+  const [showCompleted, setShowCompleted] = useState(false);
 
   // Add Farm form state
   const [farmName, setFarmName] = useState('');
@@ -54,7 +56,10 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
   const [harvestDate, setHarvestDate] = useState('2026-11-30');
 
   const filteredCrops = crops.filter(
-    (c) => selectedFarmId === 'all' || c.farmId === selectedFarmId
+    (c) => c.status !== 'completed' && (selectedFarmId === 'all' || c.farmId === selectedFarmId)
+  );
+  const completedCrops = crops.filter(
+    (c) => c.status === 'completed' && (selectedFarmId === 'all' || c.farmId === selectedFarmId)
   );
 
   const stages: { id: CropStage; labelTe: string; labelEn: string; icon: string }[] = [
@@ -189,8 +194,8 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
       <div className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <h3 className="text-xl font-black text-emerald-950 flex items-center gap-2">
-            <span>🌾</span>
-            <span>{t.cropsActiveCrops} ({crops.length})</span>
+            <Sprout className="w-5 h-5 text-emerald-700" />
+            <span>{t.cropsActiveCrops} ({filteredCrops.length})</span>
           </h3>
 
           {/* Filter by Farm */}
@@ -246,7 +251,50 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
                       <span>{t.cropsExpectedHarvest}: <strong className="text-emerald-950 font-black">{crop.expectedHarvestDate}</strong></span>
                     </div>
                   </div>
+
+                  {onRemoveCrop && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveCropId(confirmRemoveCropId === crop.id ? null : crop.id)}
+                      className="self-start px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-black flex items-center gap-1 transition-colors cursor-pointer flex-shrink-0"
+                      title={lang === 'te' ? 'కోత పూర్తయితే జాబితా నుండి తొలగించండి (ఖర్చులు అలాగే ఉంటాయి)' : 'Remove finished crop from list (keeps Finance expenses)'}
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      <span>{lang === 'te' ? 'కోత పూర్తయింది' : 'Harvest Over'}</span>
+                    </button>
+                  )}
                 </div>
+
+                {/* Inline Confirmation Banner preserving Finance Records */}
+                {confirmRemoveCropId === crop.id && onRemoveCrop && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 space-y-2.5">
+                    <p className="text-xs font-bold text-amber-950 leading-relaxed">
+                      {lang === 'te'
+                        ? 'ఈ పంటను క్రియాశీల జాబితా నుండి తొలగించాలా? దీనికి సంబంధించిన ఖర్చులు మరియు అమ్మకాలు ఫైనాన్స్ విభాగంలో సురక్షితంగా అలాగే ఉంటాయి.'
+                        : 'Remove this crop from your active crop list? All recorded expenses and sales in the Finance module will remain safely preserved.'}
+                    </p>
+                    <div className="flex items-center gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveCropId(null)}
+                        className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                      >
+                        {lang === 'te' ? 'రద్దు' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRemoveCrop(crop.id);
+                          setConfirmRemoveCropId(null);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-black flex items-center gap-1 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{lang === 'te' ? 'తొలగించండి (ఖర్చులు ఉంచండి)' : 'Remove & Keep Expenses'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* 6-Stage Visual Lifecycle Progress Bar */}
                 <div className="bg-emerald-50/70 p-4 sm:p-5 rounded-2xl border border-emerald-200/80 shadow-inner">
@@ -294,6 +342,54 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
             );
           })}
         </div>
+
+        {/* Completed / Removed Harvests Archive Toggle */}
+        {completedCrops.length > 0 && (
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCompleted(prev => !prev)}
+              className="text-xs font-black text-slate-600 hover:text-emerald-900 bg-white px-4 py-2 rounded-xl border border-slate-200 flex items-center gap-2 cursor-pointer shadow-2xs"
+            >
+              <Archive className="w-3.5 h-3.5 text-emerald-700" />
+              <span>
+                {showCompleted
+                  ? (lang === 'te' ? `పూర్తయిన పంటలు దాచండి (${completedCrops.length})` : `Hide Completed Harvests (${completedCrops.length})`)
+                  : (lang === 'te' ? `పూర్తయిన పంటలు చూడండి (${completedCrops.length}) — ఖర్చులు ఫైనాన్స్‌లో ఉన్నాయి` : `View Completed Harvests (${completedCrops.length}) — expenses kept in Finance`)}
+              </span>
+            </button>
+
+            {showCompleted && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                {completedCrops.map((c) => (
+                  <div key={c.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 overflow-hidden">
+                      <img src={c.imageUrl} alt={c.name} className="w-12 h-12 rounded-xl object-cover opacity-80" />
+                      <div className="overflow-hidden">
+                        <div className="font-black text-sm text-slate-800 truncate">
+                          {lang === 'te' ? c.nameTe : c.name}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {c.cultivationArea} {t.cropsAcres} • {lang === 'te' ? 'కోత పూర్తయింది' : 'Harvest Completed'}
+                        </div>
+                      </div>
+                    </div>
+                    {onRestoreCrop && (
+                      <button
+                        type="button"
+                        onClick={() => onRestoreCrop(c.id)}
+                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-black flex items-center gap-1 cursor-pointer flex-shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{lang === 'te' ? 'తిరిగి చేర్చండి' : 'Restore'}</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Add Farm Modal */}

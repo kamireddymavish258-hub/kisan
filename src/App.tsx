@@ -36,6 +36,7 @@ import {
   fetchCrops,
   addCrop as dbAddCrop,
   updateCropStage as dbUpdateCropStage,
+  updateCropStatus as dbUpdateCropStatus,
   fetchExpenses,
   addExpense as dbAddExpense,
   deleteExpense as dbDeleteExpense,
@@ -389,6 +390,9 @@ export function App() {
     ? crops
     : crops.filter(c => activeFarms.some(f => f.id === c.farmId));
 
+  // Crops currently active in the field (excluding completed/removed harvests)
+  const visibleActiveCrops = activeCrops.filter(c => c.status !== 'completed');
+
   const activeExpenses = currentProfile.role === 'admin'
     ? expenses
     : expenses.filter(e => activeFarms.some(f => f.id === e.farmId));
@@ -511,6 +515,28 @@ export function App() {
     dbUpdateCropStage(cropId, newStage, progress).catch(console.warn);
   };
 
+  const handleRemoveHarvestedCrop = (cropId: string) => {
+    setCrops(prev =>
+      prev.map(c =>
+        c.id === cropId
+          ? { ...c, status: 'completed', stage: 'sold', stageProgress: 100 }
+          : c
+      )
+    );
+    dbUpdateCropStatus(cropId, 'completed').catch(console.warn);
+  };
+
+  const handleRestoreCrop = (cropId: string) => {
+    setCrops(prev =>
+      prev.map(c =>
+        c.id === cropId
+          ? { ...c, status: 'active' }
+          : c
+      )
+    );
+    dbUpdateCropStatus(cropId, 'active').catch(console.warn);
+  };
+
   const handleAddExpense = (expenseData: Omit<Expense, 'id'>) => {
     const newExpense: Expense = {
       ...expenseData,
@@ -612,7 +638,7 @@ export function App() {
               lang={lang}
               user={currentProfile}
               weather={weather}
-              crops={activeCrops}
+              crops={visibleActiveCrops}
               mandiPrices={mandiPrices}
               onNavigateTab={setActiveTab}
               onOpenAddExpense={() => setIsExpenseModalOpen(true)}
@@ -623,7 +649,7 @@ export function App() {
             <StandardDashboard
               user={currentProfile}
               weather={weather}
-              crops={activeCrops}
+              crops={visibleActiveCrops}
               mandiPrices={mandiPrices}
               expenses={activeExpenses}
               sales={activeSales}
@@ -677,7 +703,7 @@ export function App() {
         {activeTab === 'advisor' && (
           <SellAdvisorModule
             lang={lang}
-            crops={activeCrops}
+            crops={visibleActiveCrops}
             mandiPrices={mandiPrices}
             currentProfile={currentProfile}
           />
@@ -691,6 +717,8 @@ export function App() {
             onAddFarm={handleAddFarm}
             onAddCrop={handleAddCrop}
             onUpdateCropStage={handleUpdateCropStage}
+            onRemoveCrop={handleRemoveHarvestedCrop}
+            onRestoreCrop={handleRestoreCrop}
           />
         )}
 

@@ -229,6 +229,37 @@ export async function updateCropStage(cropId: string, stage: CropStage, stagePro
   await supabase.from('crops').update({ stage, stage_progress: stageProgress }).eq('id', cropId);
 }
 
+/**
+ * Marks a harvested crop as 'completed' so it is removed from the active crop list
+ * while preserving all linked expenses and sales in the Finance module.
+ */
+export async function updateCropStatus(
+  cropId: string,
+  status: 'active' | 'harvested' | 'completed'
+): Promise<void> {
+  const crops = lsGet<Crop[]>('kisan_crops', initialCrops);
+  const updated = crops.map((c) =>
+    c.id === cropId
+      ? {
+          ...c,
+          status,
+          ...(status === 'completed' ? { stage: 'sold' as CropStage, stageProgress: 100 } : {}),
+        }
+      : c
+  );
+  lsSet('kisan_crops', updated);
+
+  if (!isSupabaseConfigured()) return;
+  await supabase
+    .from('crops')
+    .update(
+      status === 'completed'
+        ? { status, stage: 'sold', stage_progress: 100 }
+        : { status }
+    )
+    .eq('id', cropId);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  EXPENSES
 // ─────────────────────────────────────────────────────────────────────────────
