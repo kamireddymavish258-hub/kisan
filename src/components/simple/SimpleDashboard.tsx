@@ -64,10 +64,13 @@ export const SimpleDashboard: React.FC<SimpleDashboardProps> = ({
     speakText(text, lang);
   };
 
-  // Top commodities for quick glance
-  const paddyPrice = mandiPrices.find(m => m.cropType === 'paddy')?.modalPrice ?? 2350;
-  const chilliPrice = mandiPrices.find(m => m.cropType === 'chilli')?.modalPrice ?? 20200;
-  const tomatoPrice = mandiPrices.find(m => m.cropType === 'tomato')?.modalPrice ?? 1450;
+  // Top commodities for quick glance — never guess missing prices
+  const paddyRecord = mandiPrices.find(m => m.cropType === 'paddy' && m.modalPrice != null);
+  const chilliRecord = mandiPrices.find(m => m.cropType === 'chilli' && m.modalPrice != null);
+  const tomatoRecord = mandiPrices.find(m => m.cropType === 'tomato' && m.modalPrice != null);
+  const paddyPrice = paddyRecord?.modalPrice ?? null;
+  const chilliPrice = chilliRecord?.modalPrice ?? null;
+  const tomatoPrice = tomatoRecord?.modalPrice ?? null;
 
   return (
     <div className="space-y-7 max-w-5xl mx-auto pb-14">
@@ -113,9 +116,21 @@ export const SimpleDashboard: React.FC<SimpleDashboardProps> = ({
           {/* Spoken Audio Readout Capsule */}
           <button
             onClick={() => {
+              const ratePartsTe: string[] = [];
+              const ratePartsEn: string[] = [];
+              if (paddyPrice != null) {
+                ratePartsTe.push(`వరి ధర ${paddyPrice} రూపాయలు`);
+                ratePartsEn.push(`Paddy rate is ${paddyPrice} rupees`);
+              }
+              if (chilliPrice != null) {
+                ratePartsTe.push(`మిరప ధర ${chilliPrice} రూపాయలు`);
+                ratePartsEn.push(`Chilli is ${chilliPrice} rupees`);
+              }
+              const ratesSentenceTe = ratePartsTe.length > 0 ? ratePartsTe.join(', ') + '.' : 'లైవ్ మార్కెట్ ధరలు అప్‌డేట్ అవుతున్నాయి.';
+              const ratesSentenceEn = ratePartsEn.length > 0 ? ratePartsEn.join(', ') + '.' : 'Live mandi rates are syncing from AGMARKNET.';
               const msg = lang === 'te'
-                ? `నమస్కారం ${user.nameTe} గారు. నేడు మీ గుంటూరులో ఉష్ణోగ్రత ${weather.currentTemp} డిగ్రీలు. వరి ధర 2350 రూపాయలు, మిరప ధర 20200 రూపాయలు. మందుల పిచికారీకి అనుకూల సమయం.`
-                : `Hello ${user.name}. Today temperature in ${user.district} is ${weather.currentTemp} degrees. Paddy rate is 2350 rupees, Chilli is 20200 rupees.`;
+                ? `నమస్కారం ${user.nameTe} గారు. నేడు ${weather.district} లో ఉష్ణోగ్రత ${weather.currentTemp} డిగ్రీలు. ${ratesSentenceTe}`
+                : `Hello ${user.name}. Today temperature in ${weather.district} is ${weather.currentTemp} degrees. ${ratesSentenceEn}`;
               handleSpeak(msg);
             }}
             className="flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-400 text-emerald-950 font-black text-sm shadow-xl shadow-amber-400/20 transition-all duration-200 transform hover:scale-[1.03] active:scale-95 self-stretch sm:self-auto justify-center border border-amber-200"
@@ -269,22 +284,28 @@ export const SimpleDashboard: React.FC<SimpleDashboardProps> = ({
           </div>
 
           <div className="p-5 flex flex-col justify-between flex-1 bg-white">
-            {/* Commodity Price Ticker Strip */}
+            {/* Commodity Price Ticker Strip (Null-safe, zero fake numbers) */}
             <div className="grid grid-cols-3 gap-2.5 py-1">
               <div className="bg-emerald-50/80 p-2.5 rounded-2xl border border-emerald-200/60 text-center">
                 <div className="text-[11px] font-black text-emerald-900">{lang === 'te' ? 'వరి' : 'Paddy'}</div>
-                <div className="text-base font-black text-emerald-950 mt-0.5">₹{paddyPrice}</div>
-                <div className="text-[10px] text-emerald-700 font-bold">/క్వింటాల్</div>
+                <div className="text-base font-black text-emerald-950 mt-0.5">
+                  {paddyPrice != null ? `₹${paddyPrice.toLocaleString('en-IN')}` : (lang === 'te' ? 'లేవు' : 'N/A')}
+                </div>
+                <div className="text-[10px] text-emerald-700 font-bold">{paddyPrice != null ? '/క్వింటాల్' : 'AGMARKNET'}</div>
               </div>
               <div className="bg-rose-50/80 p-2.5 rounded-2xl border border-rose-200/60 text-center">
                 <div className="text-[11px] font-black text-rose-900">{lang === 'te' ? 'మిరప' : 'Chilli'}</div>
-                <div className="text-base font-black text-rose-950 mt-0.5">₹{chilliPrice}</div>
-                <div className="text-[10px] text-rose-700 font-bold">/క్వింటాల్</div>
+                <div className="text-base font-black text-rose-950 mt-0.5">
+                  {chilliPrice != null ? `₹${chilliPrice.toLocaleString('en-IN')}` : (lang === 'te' ? 'లేవు' : 'N/A')}
+                </div>
+                <div className="text-[10px] text-rose-700 font-bold">{chilliPrice != null ? '/క్వింటాల్' : 'AGMARKNET'}</div>
               </div>
               <div className="bg-amber-50/80 p-2.5 rounded-2xl border border-amber-200/60 text-center">
                 <div className="text-[11px] font-black text-amber-900">{lang === 'te' ? 'టమోటా' : 'Tomato'}</div>
-                <div className="text-base font-black text-amber-950 mt-0.5">₹{tomatoPrice}</div>
-                <div className="text-[10px] text-amber-700 font-bold">/క్వింటాల్</div>
+                <div className="text-base font-black text-amber-950 mt-0.5">
+                  {tomatoPrice != null ? `₹${tomatoPrice.toLocaleString('en-IN')}` : (lang === 'te' ? 'లేవు' : 'N/A')}
+                </div>
+                <div className="text-[10px] text-amber-700 font-bold">{tomatoPrice != null ? '/క్వింటాల్' : 'AGMARKNET'}</div>
               </div>
             </div>
 

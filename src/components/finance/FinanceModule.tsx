@@ -1,21 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Wallet,
   ArrowDownLeft,
   ArrowUpRight,
   Plus,
   Trash2,
-  Calendar,
-  Layers,
   TrendingUp,
   Percent,
-  CheckCircle2,
   X,
-  CreditCard,
-  DollarSign
+  Scale,
+  Users
 } from 'lucide-react';
 import { Language, Expense, SaleRevenue, Crop, ExpenseCategory } from '../../types';
 import { translations } from '../../i18n/translations';
+import { calculateCacpCosts, AP_STANDARD_DAILY_WAGE } from '../../services/cacpCostService';
 
 interface FinanceModuleProps {
   expenses: Expense[];
@@ -40,6 +38,41 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({
 
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isSaleModalOpen, setIsSaleModalOpen] = useState(false);
+
+  // CACP Cost Analysis state (Crop & Unpaid Family Labour days)
+  const [selectedCacpCropId, setSelectedCacpCropId] = useState<string>(crops[0]?.id || '');
+  const [familyLabourByCrop, setFamilyLabourByCrop] = useState<Record<string, number>>(() => {
+    try {
+      const saved = localStorage.getItem('kisan_family_labour_days');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const activeCacpCrop = crops.find(c => c.id === selectedCacpCropId) || crops[0];
+  const currentFamilyDays = activeCacpCrop ? (familyLabourByCrop[activeCacpCrop.id] ?? 14) : 14;
+
+  const handleFamilyDaysChange = (daysStr: string) => {
+    if (!activeCacpCrop) return;
+    const days = Math.max(0, Math.min(365, parseInt(daysStr, 10) || 0));
+    const next = { ...familyLabourByCrop, [activeCacpCrop.id]: days };
+    setFamilyLabourByCrop(next);
+    localStorage.setItem('kisan_family_labour_days', JSON.stringify(next));
+  };
+
+  const cacpAnalysis = useMemo(() => {
+    if (!activeCacpCrop) return null;
+    const cropExpenses = expenses.filter(e => e.cropId === activeCacpCrop.id);
+    return calculateCacpCosts({
+      cropType: activeCacpCrop.cropType,
+      expenses: cropExpenses,
+      totalYieldQuintals: activeCacpCrop.actualHarvestQuintals || activeCacpCrop.expectedYieldQuintals || 25,
+      cultivatedAcres: activeCacpCrop.cultivationArea || 1.5,
+      familyLabourDays: currentFamilyDays,
+      ownedLandAcres: activeCacpCrop.cultivationArea || 1.5,
+    });
+  }, [activeCacpCrop, expenses, currentFamilyDays]);
 
   // New Expense state
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('fertilizer');
@@ -219,6 +252,146 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({
 
       </div>
 
+      {/* CACP Official Cost of Cultivation Hierarchy (Cost A2, Cost A2+FL, Cost C2) */}
+      {activeCacpCrop && cacpAnalysis && (
+        <div className="glass-panel p-6 sm:p-7 shadow-md border border-emerald-200 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-emerald-100 pb-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-900 text-amber-300 flex items-center justify-center flex-shrink-0 shadow-sm">
+                <Scale className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-black text-emerald-950">
+                    {lang === 'te' ? 'CACP శాస్త్రీయ సాగు ఖర్చు విశ్లేషణ (A2, A2+FL, C2)' : 'CACP Cost of Cultivation Hierarchy (A2, A2+FL, C2)'}
+                  </h3>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300">
+                    Official CACP Standard
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 font-semibold mt-0.5">
+                  {lang === 'te'
+                    ? 'పెట్టుబడి ఖర్చులు (A2), కుటుంబ శ్రమ విలువ (FL) మరియు భూమి అద్దె/వడ్డీ (C2) ఆధారంగా క్వింటాల్ బ్రేక్-ఈవెన్ ధర.'
+                    : 'Per-quintal break-even cost across paid-out inputs (A2), unpaid family labour (A2+FL), and full economic rent (C2).'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                value={activeCacpCrop.id}
+                onChange={(e) => setSelectedCacpCropId(e.target.value)}
+                className="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-950 font-black text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              >
+                {crops.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {lang === 'te' ? c.nameTe : c.name} ({c.cultivationArea} ac)
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+                <Users className="w-4 h-4 text-amber-800" />
+                <label className="text-[11px] font-black text-amber-950 whitespace-nowrap">
+                  {lang === 'te' ? 'కుటుంబ శ్రమ రోజులు:' : 'Family Labour Days:'}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="365"
+                  value={currentFamilyDays}
+                  onChange={(e) => handleFamilyDaysChange(e.target.value)}
+                  className="w-16 px-2 py-1 rounded-lg bg-white border border-amber-300 text-xs font-black text-emerald-950 text-center"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Cost A2 */}
+            <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-slate-600">Cost A2 ({lang === 'te' ? 'నగదు ఖర్చులు' : 'Paid-Out Costs'})</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">Cash Outlay</span>
+              </div>
+              <div className="text-2xl font-black text-slate-900">
+                ₹{cacpAnalysis.costA2PerQuintal.toLocaleString('en-IN')}<span className="text-xs font-semibold text-slate-500"> / Quintal</span>
+              </div>
+              <div className="text-xs font-semibold text-slate-500">
+                {lang === 'te' ? 'మొత్తం:' : 'Total:'} ₹{cacpAnalysis.costA2Total.toLocaleString('en-IN')} ({cacpAnalysis.totalYieldQuintals} qtl)
+              </div>
+            </div>
+
+            {/* Cost A2+FL */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-white border-2 border-emerald-400 shadow-sm space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-emerald-900">Cost A2+FL ({lang === 'te' ? 'బ్రేక్-ఈవెన్' : 'Break-Even'})</span>
+                <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-800 text-white">Key Benchmark</span>
+              </div>
+              <div className="text-2xl font-black text-emerald-950">
+                ₹{cacpAnalysis.breakEvenPricePerQuintal.toLocaleString('en-IN')}<span className="text-xs font-semibold text-emerald-700"> / Quintal</span>
+              </div>
+              <div className="text-xs font-semibold text-emerald-800">
+                + {currentFamilyDays} {lang === 'te' ? 'రోజుల కుటుంబ శ్రమ' : 'family days'} @ ₹{AP_STANDARD_DAILY_WAGE}/day (₹{cacpAnalysis.familyLabourValue.toLocaleString('en-IN')})
+              </div>
+            </div>
+
+            {/* Cost C2 */}
+            <div className="p-4 rounded-2xl bg-white border border-amber-200 shadow-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase text-amber-900">Cost C2 ({lang === 'te' ? 'సమగ్ర వ్యయం' : 'Full Economic Cost'})</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900">Incl. Rent & Int.</span>
+              </div>
+              <div className="text-2xl font-black text-amber-950">
+                ₹{cacpAnalysis.costC2PerQuintal.toLocaleString('en-IN')}<span className="text-xs font-semibold text-slate-500"> / Quintal</span>
+              </div>
+              <div className="text-xs font-semibold text-slate-600">
+                {lang === 'te' ? 'అద్దె & వడ్డీ:' : 'Imputed rent & interest:'} ₹{cacpAnalysis.landRentAndCapitalInterest.toLocaleString('en-IN')}
+              </div>
+            </div>
+          </div>
+
+          {/* State Benchmark & MSP Validation Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs font-bold">
+              <span className="text-slate-600">
+                {lang === 'te' ? 'AP రాష్ట్ర సగటు A2+FL ఖర్చుతో పోలిక:' : 'Vs AP State Avg A2+FL (CACP):'}
+              </span>
+              {cacpAnalysis.benchmark.stateBenchmarkA2FL != null ? (
+                <span className={`font-black px-2.5 py-1 rounded-lg ${
+                  (cacpAnalysis.stateBenchmarkDiffPerQuintal ?? 0) <= 0
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-amber-100 text-amber-900'
+                }`}>
+                  State ₹{cacpAnalysis.benchmark.stateBenchmarkA2FL}/Q ({(cacpAnalysis.stateBenchmarkDiffPerQuintal ?? 0) <= 0
+                    ? `₹${Math.abs(cacpAnalysis.stateBenchmarkDiffPerQuintal ?? 0)} lower`
+                    : `₹${cacpAnalysis.stateBenchmarkDiffPerQuintal} higher`})
+                </span>
+              ) : (
+                <span className="text-slate-500">Not Available</span>
+              )}
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs font-bold">
+              <span className="text-slate-600">
+                {lang === 'te' ? 'ప్రభుత్వ MSP (2024-25) మార్జిన్:' : 'Govt MSP (2024-25) Margin:'}
+              </span>
+              {cacpAnalysis.benchmark.mspPerQuintal != null ? (
+                <span className={`font-black px-2.5 py-1 rounded-lg ${
+                  (cacpAnalysis.mspDifferencePerQuintal ?? 0) >= 0
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-rose-100 text-rose-900'
+                }`}>
+                  MSP ₹{cacpAnalysis.benchmark.mspPerQuintal}/Q ({(cacpAnalysis.mspDifferencePerQuintal ?? 0) >= 0 ? '+' : ''}₹{cacpAnalysis.mspDifferencePerQuintal}/Q)
+                </span>
+              ) : (
+                <span className="text-slate-500">{lang === 'te' ? 'కేంద్ర MSP లేదు' : 'No Central MSP'}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Recent Transactions & Crop-wise Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
         
@@ -325,6 +498,22 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({
               <button onClick={() => setIsExpenseModalOpen(false)} className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleSaveExpense} className="space-y-3.5">
+              {crops.length > 0 && (
+                <div>
+                  <label className="text-xs font-black text-slate-700 block mb-1">Crop (పంట):</label>
+                  <select
+                    value={expenseCropId}
+                    onChange={(e) => setExpenseCropId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold bg-white"
+                  >
+                    {crops.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {lang === 'te' ? c.nameTe : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-black text-slate-700 block mb-1">Category (వర్గం):</label>
                 <select

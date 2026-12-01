@@ -1,5 +1,6 @@
 import { CropType, SellDecisionResult } from '../types';
 import { CROP_BY_TYPE } from '../data/cropCatalog';
+import { AP_ECONOMIC_BENCHMARKS } from '../data/economicBenchmarks';
 
 export interface AdvisorInputs {
   cropType: CropType;
@@ -10,8 +11,15 @@ export interface AdvisorInputs {
   transportDiffPerQtl: number;
   expectedWaitWeeks: number;
   perishabilityLevel: 'high' | 'medium' | 'low';
+  immediateCashNeeded?: number; // Urgent financial obligations (fertilizer, school fees, loans)
+  annualInterestRatePct?: number; // Working capital opportunity cost (KCC rate 7%)
 }
 
+/**
+ * Deterministic economic engine to evaluate Sell-Now vs Hold decisions.
+ * Grounded in official CACP seasonal spread ranges, storage decay curves,
+ * delayed capital interest rates, and urgent liquidity constraints.
+ */
 export function calculateSellDecision(inputs: AdvisorInputs): SellDecisionResult {
   const {
     cropType,
@@ -21,81 +29,112 @@ export function calculateSellDecision(inputs: AdvisorInputs): SellDecisionResult
     storageCostMonthlyPerQtl,
     transportDiffPerQtl,
     expectedWaitWeeks,
-    perishabilityLevel
+    perishabilityLevel,
+    immediateCashNeeded = 0,
+    annualInterestRatePct = 7.0
   } = inputs;
 
-  const currentImmediateRevenue = currentMandiPrice * harvestQuantityQuintals;
+  const currentImmediateRevenue = Math.round(currentMandiPrice * harvestQuantityQuintals);
+  const benchmark = AP_ECONOMIC_BENCHMARKS[cropType] || AP_ECONOMIC_BENCHMARKS.other;
 
-  // Expected price movement based on AP seasonal historical patterns
-  // Tomato: Highly volatile, post-harvest supply flush leads to dips, then rebounds or rots
-  // Chilli: Cold storage stockists typically see steady price appreciation 10-25% over 2-3 months
-  // Paddy: Minimum Support Price (MSP) floor; seasonal rise after peak kharif arrivals
-  // Groundnut: Steady demand from oil mills, modest appreciation
-  let projectedPriceChangePct = 0;
-  let qualityLossPct = 0;
+  // 1. Seasonal spread range based on official CACP historical arrival patterns
+  let minSpreadPct = benchmark.seasonalSpreadRangeMinPct;
+  let maxSpreadPct = benchmark.seasonalSpreadRangeMaxPct;
+
+  // Adjust for lack of storage or extreme perishability
+  let monthlyShrinkagePct = benchmark.monthlyStorageWeightLossPct;
 
   if (cropType === 'tomato') {
-    if (perishabilityLevel === 'high' && !hasStorage) {
-      // Without cold chain, tomato spoils in 4-6 days
-      projectedPriceChangePct = -25;
-      qualityLossPct = 35; // 35% weight/quality loss
+    if (!hasStorage) {
+      // Open-air tomato holding causes rapid rot & severe distress sales
+      minSpreadPct = -50.0;
+      maxSpreadPct = -15.0;
+      monthlyShrinkagePct = 25.0;
     } else {
-      projectedPriceChangePct = 12;
-      qualityLossPct = 8;
+      minSpreadPct = -10.0;
+      maxSpreadPct = 18.0;
+      monthlyShrinkagePct = 6.0;
     }
-  } else if (cropType === 'chilli') {
-    // Dry chilli stores well in cold storage, prices traditionally peak as arrivals taper
-    projectedPriceChangePct = 16;
-    qualityLossPct = 1.5;
-  } else if (cropType === 'paddy') {
-    projectedPriceChangePct = 7;
-    qualityLossPct = 2.0;
-  } else if (cropType === 'groundnut') {
-    projectedPriceChangePct = 8.5;
-    qualityLossPct = 2.5;
-  } else if (cropType === 'cotton') {
-    projectedPriceChangePct = 5.0;
-    qualityLossPct = 1.0;
-  } else {
-    projectedPriceChangePct = 6.0;
-    qualityLossPct = 3.0;
+  } else if (!hasStorage && perishabilityLevel === 'high') {
+    minSpreadPct = -30.0;
+    maxSpreadPct = -5.0;
+    monthlyShrinkagePct = 15.0;
   }
 
-  // Cost calculations
   const months = expectedWaitWeeks / 4.33;
-  const storageCostTotal = hasStorage ? storageCostMonthlyPerQtl * months * harvestQuantityQuintals : 0;
-  const transportCostTotal = transportDiffPerQtl * harvestQuantityQuintals;
 
-  // Projected price per quintal after wait
-  const projectedPricePerQtl = Math.round(currentMandiPrice * (1 + projectedPriceChangePct / 100));
-  const effectiveSaleableQuantity = harvestQuantityQuintals * (1 - qualityLossPct / 100);
-  const grossProjectedRevenue = effectiveSaleableQuantity * projectedPricePerQtl;
-  const netProjectedRevenue = Math.round(grossProjectedRevenue - storageCostTotal - transportCostTotal);
+  // 2. Storage & Transit Costs
+  const storageCostTotal = hasStorage ? Math.round(storageCostMonthlyPerQtl * months * harvestQuantityQuintals) : 0;
+  const transportCostTotal = Math.round(transportDiffPerQtl * harvestQuantityQuintals);
 
-  const netBenefitDifference = netProjectedRevenue - currentImmediateRevenue;
+  // 3. Working Capital Opportunity Cost (Interest on Delayed Cash)
+  // Holding the crop delays cash inflow; money tied up incurs ~7% p.a. KCC interest
+  const monthlyInterestRate = (annualInterestRatePct / 100) / 12;
+  const interestCostOnDelayedCapital = Math.round(currentImmediateRevenue * monthlyInterestRate * months);
 
-  // Determine recommendation
+  // 4. Physical Shrinkage / Quality Weight Loss
+  const totalShrinkagePct = Math.min(Math.round(monthlyShrinkagePct * months * 10) / 10, 40);
+  const effectiveSaleableQuantity = harvestQuantityQuintals * (1 - totalShrinkagePct / 100);
+
+  // 5. Projected Price Range (Min, Mid, Max)
+  const projectedPriceMin = Math.round(currentMandiPrice * (1 + minSpreadPct / 100));
+  const projectedPriceMax = Math.round(currentMandiPrice * (1 + maxSpreadPct / 100));
+  const projectedPriceInWeeks = Math.round((projectedPriceMin + projectedPriceMax) / 2);
+
+  // 6. Net Revenue Range
+  const totalDeductions = storageCostTotal + transportCostTotal + interestCostOnDelayedCapital;
+
+  const projectedNetRevenueMin = Math.round(effectiveSaleableQuantity * projectedPriceMin - totalDeductions);
+  const projectedNetRevenueMax = Math.round(effectiveSaleableQuantity * projectedPriceMax - totalDeductions);
+  const projectedNetRevenue = Math.round(effectiveSaleableQuantity * projectedPriceInWeeks - totalDeductions);
+
+  const netBenefitMin = projectedNetRevenueMin - currentImmediateRevenue;
+  const netBenefitMax = projectedNetRevenueMax - currentImmediateRevenue;
+  const netBenefitDifference = projectedNetRevenue - currentImmediateRevenue;
+
+  // 7. Immediate Liquidity Constraint & Partial Sale Split
+  let partialSplit: SellDecisionResult['partialSplit'] = undefined;
   let recommendation: 'sell_now' | 'consider_waiting' | 'sell_partial' = 'sell_now';
-  let confidenceScore = 80;
+  let riskLevel: 'low' | 'moderate' | 'high' = 'moderate';
 
   if (cropType === 'tomato' && !hasStorage) {
     recommendation = 'sell_now';
-    confidenceScore = 92;
-  } else if (netBenefitDifference > 5000 && netBenefitDifference / currentImmediateRevenue > 0.06) {
-    recommendation = 'consider_waiting';
-    confidenceScore = 86;
-  } else if (Math.abs(netBenefitDifference) <= 5000 || (netBenefitDifference > 0 && qualityLossPct > 5)) {
+    riskLevel = 'high';
+  } else if (immediateCashNeeded > 0 && immediateCashNeeded < currentImmediateRevenue) {
+    // Farmer needs urgent cash: sell exact quantity needed to raise the cash, store the rest
+    const sellNowQty = Math.min(
+      harvestQuantityQuintals,
+      Math.ceil((immediateCashNeeded / currentMandiPrice) * 10) / 10
+    );
+    const holdQty = Math.max(0, Math.round((harvestQuantityQuintals - sellNowQty) * 10) / 10);
+    const immediateCash = Math.round(sellNowQty * currentMandiPrice);
+    const holdSaleableQty = holdQty * (1 - totalShrinkagePct / 100);
+    const futureNet = Math.round(holdSaleableQty * projectedPriceInWeeks - (storageCostTotal * (holdQty / harvestQuantityQuintals)));
+
+    partialSplit = {
+      sellNowQuintals: sellNowQty,
+      holdQuintals: holdQty,
+      immediateCashGenerated: immediateCash,
+      projectedFutureRevenue: futureNet,
+    };
+
     recommendation = 'sell_partial';
-    confidenceScore = 82;
+    riskLevel = 'moderate';
+  } else if (netBenefitMin > 0 || (netBenefitDifference > 2500 && (netBenefitDifference / currentImmediateRevenue) > 0.05)) {
+    recommendation = 'consider_waiting';
+    riskLevel = minSpreadPct < -10 ? 'high' : 'moderate';
+  } else if (netBenefitMax > 3000 && netBenefitMin < -2000) {
+    recommendation = 'sell_partial';
+    riskLevel = 'high';
   } else {
     recommendation = 'sell_now';
-    confidenceScore = 88;
+    riskLevel = 'low';
   }
 
   const meta = CROP_BY_TYPE[cropType];
   const cInfo = meta ? { en: meta.nameEn, te: meta.nameTe } : { en: 'Crop', te: 'పంట' };
 
-  // Explanations
+  // 8. Grounded Explanations & Transparent Assumptions
   const reasons: { en: string; te: string }[] = [];
   const risks: { en: string; te: string; level: 'low' | 'medium' | 'high' }[] = [];
   const assumptions: { en: string; te: string }[] = [];
@@ -103,76 +142,55 @@ export function calculateSellDecision(inputs: AdvisorInputs): SellDecisionResult
   if (recommendation === 'sell_now') {
     if (cropType === 'tomato') {
       reasons.push({
-        en: 'High perishability: Tomatoes deteriorate rapidly without temperature-controlled cold chain.',
-        te: 'అధిక మురిగిపోయే స్వభావం: కోల్డ్ స్టోరేజ్ లేకుండా టమోటా 4-6 రోజుల్లో నాణ్యత కోల్పోతుంది.'
-      });
-      reasons.push({
-        en: 'Immediate liquidation protects against local market arrival gluts.',
-        te: 'మార్కెట్లో సరుకు ఎక్కువై ధర పడిపోయే ప్రమాదం నుండి నేడు అమ్మడం రక్షిస్తుంది.'
-      });
-      risks.push({
-        en: 'Post-harvest spoilage and weight loss risk',
-        te: 'కోత తర్వాతి కుళ్ళుడు మరియు బరువు తరుగుదల ప్రమాదం',
-        level: 'high'
+        en: 'Perishable nature without cold chain: holding fresh tomatoes leads to heavy rot and distress liquidation.',
+        te: 'కోల్డ్ స్టోరేజ్ లేకుండా టమోటా నిల్వ చేస్తే నాణ్యత వేగంగా క్షీణించి నష్టాలు వస్తాయి.'
       });
     } else {
       reasons.push({
-        en: 'Net gain after subtracting warehousing and transit costs does not justify storage risk.',
-        te: 'నిల్వ అద్దె మరియు రవాణా ఖర్చులు తీసివేసిన తర్వాత వచ్చే లాభం నిల్వ రిస్కుకు తగినంత లేదు.'
+        en: `Expected price range (₹${projectedPriceMin} to ₹${projectedPriceMax}/Q) does not sufficiently outpace storage (₹${storageCostTotal}) and delayed capital interest (₹${interestCostOnDelayedCapital}).`,
+        te: `రాబోయే అంచనా ధర నిల్వ అద్దె (₹${storageCostTotal}) మరియు ఆలస్యమైన మూలధన వడ్డీ (₹${interestCostOnDelayedCapital}) కంటే తగినంత లాభం ఇవ్వడం లేదు.`
       });
       reasons.push({
-        en: 'Immediate liquidity allows clearing seasonal farm loans and preparing for the next crop.',
-        te: 'వెంటనే నగదు చేతికందితే పంట రుణాలు చెల్లించి తదుపరి పంటకు సిద్ధం కావచ్చు.'
-      });
-      risks.push({
-        en: 'Slight price upside potential in later weeks might be missed',
-        te: 'తరువాతి వారాలలో ధర స్వల్పంగా పెరిగే అవకాశాన్ని వదులుకోవాల్సి రావచ్చు',
-        level: 'low'
+        en: 'Immediate liquidation guarantees risk-free liquidity to clear seasonal crop loans and fund upcoming inputs.',
+        te: 'వెంటనే విక్రయించడం ద్వారా పంట రుణాలను క్లియర్ చేసి తదుపరి పంటకు అవసరమైన పెట్టుబడిని సమకూర్చుకోవచ్చు.'
       });
     }
   } else if (recommendation === 'consider_waiting') {
     reasons.push({
-      en: `Projected market price in ${expectedWaitWeeks} weeks (₹${projectedPricePerQtl}/qtl) outpaces storage and maintenance fees.`,
-      te: `${expectedWaitWeeks} వారాల తర్వాత ఆశించే ధర (రూ. ${projectedPricePerQtl}/క్వింటాల్) నిల్వ ఖర్చుల కంటే మెరుగైన లాభాన్ని ఇస్తుంది.`
+      en: `Historical post-harvest seasonal spread indicates price range of ₹${projectedPriceMin} to ₹${projectedPriceMax}/Q in ${expectedWaitWeeks} weeks.`,
+      te: `${expectedWaitWeeks} వారాల తర్వాత రాబోయే అంచనా ధర శ్రేణి క్వింటాలుకు రూ. ${projectedPriceMin} నుండి రూ. ${projectedPriceMax} గా ఉండే అవకాశం ఉంది.`
     });
     reasons.push({
-      en: 'Arrival volumes in regional AP mandis are peaking now and are expected to taper off soon.',
-      te: 'ఆంధ్రప్రదేశ్ మార్కెట్లలో ప్రస్తుత రాబడులు క్రమంగా తగ్గి కొరత ఏర్పడి ధరలు పెరిగే సూచనలున్నాయి.'
+      en: `Estimated net benefit range is ₹${netBenefitMin.toLocaleString('en-IN')} to ₹${netBenefitMax.toLocaleString('en-IN')} after subtracting storage, shrinkage, and delayed capital interest.`,
+      te: `నిల్వ రుసుము, సహజ తరుగుదల మరియు వడ్డీ ఖర్చులు తీసివేసిన తర్వాత ఆశించే నికర లాభం రూ. ${netBenefitMin.toLocaleString('en-IN')} నుండి రూ. ${netBenefitMax.toLocaleString('en-IN')} వరకు ఉంటుంది.`
     });
     risks.push({
-      en: 'Unanticipated national import/export policy changes or state market fluctuations',
-      te: 'ప్రభుత్వ ఎగుమతి/దిగుమతి విధానాలు లేదా ఇతర రాష్ట్రాల నుండి మార్కెట్ హెచ్చుతగ్గులు',
+      en: 'Unseasonal imports or central tariff alterations affecting AP wholesale mandi arrivals.',
+      te: 'కేంద్ర ప్రభుత్వ దిగుమతి/ఎగుమతి విధాన మార్పులు లేదా ఇతర రాష్ట్రాల నుంచి సరుకు పెరగడం.',
       level: 'medium'
-    });
-    risks.push({
-      en: 'Moisture ingress or storage pest control requirements',
-      te: 'గోడౌన్లలో తేమ చేరడం లేదా పురుగు పట్టే అవకాశం',
-      level: 'low'
     });
   } else {
-    // Partial sell
     reasons.push({
-      en: 'Optimal risk-hedging strategy: Sell 50% immediately to lock in baseline cash flow and cover immediate costs.',
-      te: 'సమతుల్య విధానం: 50% సరుకును ఇప్పుడే అమ్మి చేతి ఖర్చులను పూడ్చుకోండి.'
-    });
-    reasons.push({
-      en: 'Retain the remaining 50% in storage to capitalize on anticipated price rallies.',
-      te: 'మిగిలిన 50% సరుకును నిల్వ చేసి, ధరలు పెరిగినప్పుడు విక్రయించి గరిష్ట లాభం పొందండి.'
-    });
-    risks.push({
-      en: 'Partial storage overhead split across smaller lots',
-      te: 'తక్కువ సరుకుపై నిల్వ నిర్వహణ ఖర్చులు',
-      level: 'medium'
+      en: partialSplit
+        ? `Liquidity-optimized split: Sell ${partialSplit.sellNowQuintals} quintals now to generate ₹${partialSplit.immediateCashGenerated.toLocaleString('en-IN')} for urgent obligations; store ${partialSplit.holdQuintals} quintals for post-harvest gains.`
+        : 'Hedging split: Sell 40-50% immediately to lock in production costs; warehouse remaining harvest for potential price spikes.',
+      te: partialSplit
+        ? `అత్యవసర నగదు కోసం ${partialSplit.sellNowQuintals} క్వింటాళ్లు అమ్మి రూ. ${partialSplit.immediateCashGenerated.toLocaleString('en-IN')} పొందండి; మిగిలిన ${partialSplit.holdQuintals} క్వింటాళ్లను నిల్వ చేయండి.`
+        : 'రిస్క్ నివారణ: సగం సరుకును ఇప్పుడే అమ్మి పెట్టుబడి ఖర్చులు తీర్చుకోండి, మిగతా సరుకును ధర పెరిగినపుడు అమ్మండి.'
     });
   }
 
   assumptions.push({
-    en: `Storage fee estimated at ₹${storageCostMonthlyPerQtl}/quintal/month.`,
-    te: `నిల్వ అద్దె నెలకు క్వింటాలుకు రూ. ${storageCostMonthlyPerQtl} గా లెక్కించబడింది.`
+    en: `Storage fee modeled at ₹${storageCostMonthlyPerQtl}/quintal/month.`,
+    te: `నిల్వ అద్దె నెలకు క్వింటాలుకు రూ. ${storageCostMonthlyPerQtl} గా పరిగణించబడింది.`
   });
   assumptions.push({
-    en: `Estimated natural moisture shrinkage / quality loss at ${qualityLossPct}%.`,
-    te: `సహజసిద్ధ బరువు తరుగుదల / తేమ నష్టం ${qualityLossPct}% గా అంచనా వేయబడింది.`
+    en: `Estimated natural shrinkage and weight reduction: ${totalShrinkagePct}% over ${expectedWaitWeeks} weeks.`,
+    te: `${expectedWaitWeeks} వారాలలో సహజసిద్ధ బరువు తరుగుదల ${totalShrinkagePct}% గా లెక్కించబడింది.`
+  });
+  assumptions.push({
+    en: `Delayed capital opportunity cost: ${annualInterestRatePct}% per annum (Kisan Credit Card benchmark rate).`,
+    te: `ఆలస్యమైన ఆదాయంపై వడ్డీ ఖర్చు: సంవత్సరానికి ${annualInterestRatePct}% (కిసాన్ క్రెడిట్ కార్డ్ ప్రామాణిక రేటు).`
   });
 
   return {
@@ -182,14 +200,24 @@ export function calculateSellDecision(inputs: AdvisorInputs): SellDecisionResult
     harvestQuantityQuintals,
     currentImmediateRevenue,
     recommendation,
-    confidenceScore,
-    projectedPriceInWeeks: projectedPricePerQtl,
+    confidenceScore: riskLevel === 'low' ? 90 : riskLevel === 'moderate' ? 75 : 60,
+    riskLevel,
+    projectedPriceInWeeks,
+    projectedPriceMin,
+    projectedPriceMax,
     projectedWeeks: expectedWaitWeeks,
-    storageCostTotal: Math.round(storageCostTotal),
-    transportDifferential: Math.round(transportCostTotal),
-    qualityLossPercentage: qualityLossPct,
-    projectedNetRevenue: netProjectedRevenue,
+    storageCostTotal,
+    transportDifferential: transportCostTotal,
+    interestCostOnDelayedCapital,
+    qualityLossPercentage: totalShrinkagePct,
+    projectedNetRevenue,
+    projectedNetRevenueMin,
+    projectedNetRevenueMax,
     netBenefitDifference,
+    netBenefitMin,
+    netBenefitMax,
+    partialSplit,
+    benchmarkSource: benchmark.benchmarkSource,
     reasons,
     risks,
     assumptions

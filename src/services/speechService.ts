@@ -98,7 +98,7 @@ export interface DynamicVoiceContext {
     commodityTe: string;
     market: string;
     marketTe: string;
-    modalPrice: number;
+    modalPrice: number | null;
   }[];
   expenses?: { amount: number }[];
   sales?: { totalAmount: number }[];
@@ -155,8 +155,12 @@ export function answerVoiceQuery(query: string, ctx?: DynamicVoiceContext): Voic
   if (q.includes('వరి') || q.includes('బియ్యం') || q.includes('paddy') || q.includes('rice')) {
     return {
       matchedCategory: 'paddy',
-      replyTe: `నేడు ${paddyMkt} యార్డులో వరి సగటు ధర క్వింటాలుకు ₹${paddyPrice.toLocaleString('en-IN')}. ప్రభుత్వ కనీస మద్దతు ధర (MSP) కంటే లాభసాటిగా ఉంది.`,
-      replyEn: `Today Paddy modal price at ${paddyMkt} yard is ₹${paddyPrice.toLocaleString('en-IN')}/quintal. Trading above MSP support.`,
+      replyTe: paddyPrice != null
+        ? `నేడు ${paddyMkt} యార్డులో వరి సగటు ధర క్వింటాలుకు ₹${paddyPrice.toLocaleString('en-IN')}.`
+        : `ప్రస్తుతం ${paddyMkt} యార్డులో వరి ధర అందుబాటులో లేదు.`,
+      replyEn: paddyPrice != null
+        ? `Today Paddy modal price at ${paddyMkt} yard is ₹${paddyPrice.toLocaleString('en-IN')}/quintal.`
+        : `Paddy modal price at ${paddyMkt} is currently not available.`,
       actionTab: 'mandi'
     };
   }
@@ -164,8 +168,12 @@ export function answerVoiceQuery(query: string, ctx?: DynamicVoiceContext): Voic
   if (q.includes('మిరప') || q.includes('మిర్చి') || q.includes('chilli') || q.includes('mirchi')) {
     return {
       matchedCategory: 'chilli',
-      replyTe: `నేడు ${chilliMkt} మిర్చి యార్డులో తేజ ఎర్ర మిరప సగటు ధర క్వింటాలుకు ₹${chilliPrice.toLocaleString('en-IN')}. నాణ్యమైన సరుకుకు గరిష్ట డిమాండ్ ఉంది.`,
-      replyEn: `Today Teja Red Chilli at ${chilliMkt} yard is ₹${chilliPrice.toLocaleString('en-IN')}/quintal with strong market demand.`,
+      replyTe: chilliPrice != null
+        ? `నేడు ${chilliMkt} మిర్చి యార్డులో తేజ ఎర్ర మిరప సగటు ధర క్వింటాలుకు ₹${chilliPrice.toLocaleString('en-IN')}.`
+        : `ప్రస్తుతం ${chilliMkt} యార్డులో మిరప ధర అందుబాటులో లేదు.`,
+      replyEn: chilliPrice != null
+        ? `Today Red Chilli at ${chilliMkt} yard is ₹${chilliPrice.toLocaleString('en-IN')}/quintal.`
+        : `Chilli price at ${chilliMkt} is currently not available.`,
       actionTab: 'mandi'
     };
   }
@@ -173,8 +181,12 @@ export function answerVoiceQuery(query: string, ctx?: DynamicVoiceContext): Voic
   if (q.includes('టమోటా') || q.includes('tomato')) {
     return {
       matchedCategory: 'tomato',
-      replyTe: `నేడు ${tomatoMkt} మార్కెట్లో టమోటా ధర క్వింటాలుకు ₹${tomatoPrice.toLocaleString('en-IN')}. నిల్వ సౌకర్యం లేకపోతే వెంటనే అమ్మడం లాభదాయకం.`,
-      replyEn: `Today Tomato at ${tomatoMkt} is ₹${tomatoPrice.toLocaleString('en-IN')}/quintal. Immediate sale recommended without cold storage.`,
+      replyTe: tomatoPrice != null
+        ? `నేడు ${tomatoMkt} మార్కెట్లో టమోటా ధర క్వింటాలుకు ₹${tomatoPrice.toLocaleString('en-IN')}.`
+        : `ప్రస్తుతం ${tomatoMkt} మార్కెట్లో టమోటా ధర అందుబాటులో లేదు.`,
+      replyEn: tomatoPrice != null
+        ? `Today Tomato at ${tomatoMkt} is ₹${tomatoPrice.toLocaleString('en-IN')}/quintal.`
+        : `Tomato price at ${tomatoMkt} is currently not available.`,
       actionTab: 'advisor'
     };
   }

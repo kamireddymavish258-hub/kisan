@@ -93,7 +93,7 @@ function getNearbyPrices(
   district: string
 ): MandiPrice[] {
   const matching = mandiPrices.filter(
-    (m) => m.cropType === cropType && m.modalPrice > 0
+    (m) => m.cropType === cropType && (m.modalPrice ?? 0) > 0
   );
 
   if (matching.length === 0) return [];
@@ -111,7 +111,7 @@ function getNearbyPrices(
   [...sameDistrict, ...others].forEach((m) => {
     const key = m.market;
     const existing = marketMap.get(key);
-    if (!existing || m.modalPrice > existing.modalPrice) {
+    if (!existing || (m.modalPrice ?? 0) > (existing.modalPrice ?? 0)) {
       marketMap.set(key, m);
     }
   });
@@ -123,7 +123,7 @@ function getNearbyPrices(
       const bLocal = b.district.toLowerCase() === district.toLowerCase();
       if (aLocal && !bLocal) return -1;
       if (!aLocal && bLocal) return 1;
-      return b.modalPrice - a.modalPrice;
+      return (b.modalPrice ?? 0) - (a.modalPrice ?? 0);
     })
     .slice(0, 6);
 }
@@ -225,12 +225,12 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
           ? `KisanAI సలహా: ఇప్పుడే అమ్మండి. నేడు అమ్మితే ₹${result.currentImmediateRevenue.toLocaleString('en-IN')} లభిస్తుంది.`
           : `KisanAI Advice: Sell Now. Revenue today: ₹${result.currentImmediateRevenue.toLocaleString('en-IN')}.`
         : result.recommendation === 'consider_waiting'
-        ? lang === 'te'
-          ? `KisanAI సలహా: వేచి ఉండటం మంచిది. ${result.projectedWeeks} వారాల తర్వాత నికర ఆదాయం ₹${result.projectedNetRevenue.toLocaleString('en-IN')}.`
-          : `KisanAI Advice: Consider Waiting. Net revenue in ${result.projectedWeeks} weeks: ₹${result.projectedNetRevenue.toLocaleString('en-IN')}.`
-        : lang === 'te'
-        ? 'KisanAI సలహా: సగం ఇప్పుడు అమ్మి, సగం నిల్వ చేయండి.'
-        : 'KisanAI Advice: Sell 50% now, warehouse 50%.';
+          ? lang === 'te'
+            ? `KisanAI సలహా: వేచి ఉండటం మంచిది. ${result.projectedWeeks} వారాల తర్వాత నికర ఆదాయం ₹${result.projectedNetRevenue.toLocaleString('en-IN')}.`
+            : `KisanAI Advice: Consider Waiting. Net revenue in ${result.projectedWeeks} weeks: ₹${result.projectedNetRevenue.toLocaleString('en-IN')}.`
+          : lang === 'te'
+            ? 'KisanAI సలహా: సగం ఇప్పుడు అమ్మి, సగం నిల్వ చేయండి.'
+            : 'KisanAI Advice: Sell 50% now, warehouse 50%.';
     speakText(text, lang);
   };
 
@@ -320,24 +320,22 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
                     key={crop.id}
                     type="button"
                     onClick={() => setSelectedCropId(crop.id)}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl border-2 text-left transition-all duration-150 cursor-pointer ${
-                      isSelected
-                        ? 'border-emerald-700 bg-gradient-to-r from-emerald-50 to-emerald-100/50 shadow-md'
-                        : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30'
-                    }`}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl border-2 text-left transition-all duration-150 cursor-pointer ${isSelected
+                      ? 'border-emerald-700 bg-gradient-to-r from-emerald-50 to-emerald-100/50 shadow-md'
+                      : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30'
+                      }`}
                   >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-xs flex-shrink-0 ${
-                      isSelected ? 'bg-emerald-900' : 'bg-slate-100'
-                    }`}>
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-xs flex-shrink-0 ${isSelected ? 'bg-emerald-900' : 'bg-slate-100'
+                      }`}>
                       {crop.cropType === 'paddy' ? '🌾' :
-                       crop.cropType === 'chilli' ? '🌶️' :
-                       crop.cropType === 'tomato' ? '🍅' :
-                       crop.cropType === 'groundnut' ? '🥜' :
-                       crop.cropType === 'cotton' ? '☁️' :
-                       crop.cropType === 'maize' ? '🌽' :
-                       crop.cropType === 'sugarcane' ? '🎋' :
-                       crop.cropType === 'banana' ? '🍌' :
-                       crop.cropType === 'mango' ? '🥭' : '🌿'}
+                        crop.cropType === 'chilli' ? '🌶️' :
+                          crop.cropType === 'tomato' ? '🍅' :
+                            crop.cropType === 'groundnut' ? '🥜' :
+                              crop.cropType === 'cotton' ? '☁️' :
+                                crop.cropType === 'maize' ? '🌽' :
+                                  crop.cropType === 'sugarcane' ? '🎋' :
+                                    crop.cropType === 'banana' ? '🍌' :
+                                      crop.cropType === 'mango' ? '🥭' : '🌿'}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-black text-emerald-950 text-sm truncate">
@@ -458,22 +456,20 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
                       type="button"
                       disabled={!CAN_STORE_MAP[selectedCrop.cropType]}
                       onClick={() => setHasStorage(true)}
-                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                        hasStorage
-                          ? 'bg-emerald-100 border-emerald-600 text-emerald-950 shadow-xs'
-                          : 'bg-white border-slate-200 text-slate-600'
-                      }`}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all disabled:opacity-40 disabled:cursor-not-allowed ${hasStorage
+                        ? 'bg-emerald-100 border-emerald-600 text-emerald-950 shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-600'
+                        }`}
                     >
                       🏢 {t.advisorYes}
                     </button>
                     <button
                       type="button"
                       onClick={() => setHasStorage(false)}
-                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
-                        !hasStorage
-                          ? 'bg-amber-100 border-amber-500 text-amber-950 shadow-xs'
-                          : 'bg-white border-slate-200 text-slate-600'
-                      }`}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${!hasStorage
+                        ? 'bg-amber-100 border-amber-500 text-amber-950 shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-600'
+                        }`}
                     >
                       🏠 {t.advisorNo}
                     </button>
@@ -545,15 +541,15 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
                 <div className="mt-3 space-y-2">
                   {nearbyPrices.map((m, i) => {
                     const isLocal = m.district.toLowerCase() === currentProfile.district.toLowerCase();
-                    const priceDiff = m.modalPrice - (livePrice ?? m.modalPrice);
+                    const modalNum = m.modalPrice ?? 0;
+                    const priceDiff = modalNum - (livePrice ?? modalNum);
                     return (
                       <div
                         key={i}
-                        className={`flex items-center gap-3 p-3 rounded-xl border text-xs ${
-                          isLocal
-                            ? 'bg-emerald-50 border-emerald-300'
-                            : 'bg-white border-slate-100'
-                        }`}
+                        className={`flex items-center gap-3 p-3 rounded-xl border text-xs ${isLocal
+                          ? 'bg-emerald-50 border-emerald-300'
+                          : 'bg-white border-slate-100'
+                          }`}
                       >
                         <div className="flex-1 min-w-0">
                           <div className="font-black text-emerald-950 truncate">
@@ -571,7 +567,7 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
                         </div>
                         <div className="text-right flex-shrink-0">
                           <div className="font-black text-emerald-900">
-                            ₹{m.modalPrice.toLocaleString('en-IN')}
+                            {m.modalPrice != null ? `₹${m.modalPrice.toLocaleString('en-IN')}` : 'N/A'}
                           </div>
                           <div className="text-[10px] text-slate-400 font-semibold">/qtl</div>
                         </div>
@@ -617,21 +613,28 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
           {result && (
             <>
               {/* Main Decision Banner */}
-              <div className={`p-6 sm:p-7 rounded-3xl border-2 shadow-lg transition-all ${
-                result.recommendation === 'sell_now'
-                  ? 'bg-gradient-to-br from-rose-50/95 to-amber-50/50 border-rose-300'
-                  : result.recommendation === 'consider_waiting'
+              <div className={`p-6 sm:p-7 rounded-3xl border-2 shadow-lg transition-all ${result.recommendation === 'sell_now'
+                ? 'bg-gradient-to-br from-rose-50/95 to-amber-50/50 border-rose-300'
+                : result.recommendation === 'consider_waiting'
                   ? 'bg-gradient-to-br from-emerald-50/95 to-amber-50/40 border-emerald-400'
                   : 'bg-gradient-to-br from-amber-50/95 to-white border-amber-300'
-              }`}>
+                }`}>
                 <div className="flex items-center justify-between gap-4 mb-4">
                   <span className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <BrainCircuit className="w-4 h-4 text-emerald-800" />
                     {t.advisorResultTitle}
                   </span>
-                  <span className="text-xs font-black px-3.5 py-1 rounded-full bg-white border border-slate-200 text-emerald-950 shadow-xs">
-                    {t.advisorConfidence}: <span className="text-emerald-800 font-black">{result.confidenceScore}%</span>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-black px-3.5 py-1 rounded-full border shadow-xs ${result.riskLevel === 'low'
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                      : result.riskLevel === 'moderate'
+                        ? 'bg-amber-100 text-amber-950 border-amber-300'
+                        : 'bg-rose-100 text-rose-950 border-rose-300'
+                      }`}>
+                      {lang === 'te' ? 'రిస్క్ స్థాయి:' : 'Risk Level:'}{' '}
+                      <span className="uppercase">{result.riskLevel}</span>
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-4">
@@ -643,16 +646,44 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
                       {result.recommendation === 'sell_now'
                         ? t.advisorSellNow
                         : result.recommendation === 'consider_waiting'
-                        ? t.advisorConsiderWait
-                        : t.advisorSellPartial}
+                          ? t.advisorConsiderWait
+                          : t.advisorSellPartial}
                     </h3>
                     <p className="text-xs sm:text-sm font-semibold text-slate-600 mt-1">
                       {lang === 'te'
-                        ? `పంట: ${result.cropTe} • పరిమాణం: ${result.harvestQuantityQuintals} క్వింటాళ్లు • ధర: ₹${result.currentMandiPrice.toLocaleString('en-IN')}/qtl`
-                        : `Crop: ${result.crop} • Volume: ${result.harvestQuantityQuintals} Qtl • Rate: ₹${result.currentMandiPrice.toLocaleString('en-IN')}/qtl`}
+                        ? `పంట: ${result.cropTe} • పరిమాణం: ${result.harvestQuantityQuintals} క్వింటాళ్లు • ప్రస్తుత ధర: ₹${result.currentMandiPrice.toLocaleString('en-IN')}/క్విం`
+                        : `Crop: ${result.crop} • Volume: ${result.harvestQuantityQuintals} Qtl • Current Rate: ₹${result.currentMandiPrice.toLocaleString('en-IN')}/qtl`}
+                    </p>
+                    <p className="text-xs font-black text-emerald-800 mt-1">
+                      {lang === 'te' ? 'అంచనా ధర శ్రేణి:' : 'Expected Price Range:'}{' '}
+                      <span className="bg-white px-2 py-0.5 rounded-lg border border-emerald-200">
+                        ₹{result.projectedPriceMin.toLocaleString('en-IN')} – ₹{result.projectedPriceMax.toLocaleString('en-IN')} / Qtl
+                      </span>
                     </p>
                   </div>
                 </div>
+
+                {/* Liquidity Partial Sale Split Banner (If cash needed) */}
+                {result.partialSplit && (
+                  <div className="my-4 p-4 rounded-2xl bg-amber-50/90 border border-amber-300 text-amber-950">
+                    <div className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                      <span>💡</span>
+                      {lang === 'te' ? 'ద్రవ్యత ఆధారిత సమతుల్య విభజన (Liquidity Strategy):' : 'Cash-Flow Balanced Split Strategy:'}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-center">
+                      <div className="bg-white p-2.5 rounded-xl border border-amber-200">
+                        <div className="text-[11px] font-bold text-slate-600">{lang === 'te' ? 'నేడు విక్రయించాల్సినది' : 'Sell Immediately'}</div>
+                        <div className="text-base font-black text-emerald-900 mt-0.5">{result.partialSplit.sellNowQuintals} Qtl</div>
+                        <div className="text-[11px] font-bold text-emerald-700">₹{result.partialSplit.immediateCashGenerated.toLocaleString('en-IN')} నగదు</div>
+                      </div>
+                      <div className="bg-white p-2.5 rounded-xl border border-amber-200">
+                        <div className="text-[11px] font-bold text-slate-600">{lang === 'te' ? 'నిల్వ చేయాల్సినది' : 'Hold in Storage'}</div>
+                        <div className="text-base font-black text-amber-900 mt-0.5">{result.partialSplit.holdQuintals} Qtl</div>
+                        <div className="text-[11px] font-bold text-amber-700">~₹{result.partialSplit.projectedFutureRevenue.toLocaleString('en-IN')} రాబడి</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Financial Comparison */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 my-5 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 text-center shadow-xs">
@@ -668,13 +699,13 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
 
                   <div className="p-2 border-y sm:border-y-0 sm:border-x border-slate-100">
                     <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider block">
-                      {lang === 'te' ? 'వేచి అమ్మితే (నికర):' : 'Wait & Sell (Net):'}
+                      {lang === 'te' ? 'వేచి అమ్మితే (నికర శ్రేణి):' : 'Wait & Sell (Net Range):'}
                     </span>
-                    <div className="text-xl font-black text-emerald-800 mt-1">
-                      ₹{result.projectedNetRevenue.toLocaleString('en-IN')}
+                    <div className="text-lg font-black text-emerald-800 mt-1">
+                      ₹{result.projectedNetRevenueMin.toLocaleString('en-IN')} – ₹{result.projectedNetRevenueMax.toLocaleString('en-IN')}
                     </div>
                     <span className="text-[10px] text-emerald-700 font-bold">
-                      {lang === 'te' ? 'నిల్వ ఖర్చులు తీసివేసి' : 'after storage cost'}
+                      {lang === 'te' ? 'నిల్వ, తరుగు & వడ్డీ తీసివేసి' : 'net of storage, loss & capital interest'}
                     </span>
                   </div>
 
@@ -688,9 +719,7 @@ export const SellAdvisorModule: React.FC<SellAdvisorModuleProps> = ({
                         : `-₹${Math.abs(result.netBenefitDifference).toLocaleString('en-IN')}`}
                     </div>
                     <span className="text-[10px] text-slate-500 font-bold">
-                      {result.netBenefitDifference >= 0
-                        ? (lang === 'te' ? 'అదనపు లాభం' : 'extra gain by waiting')
-                        : (lang === 'te' ? 'నష్టభయం' : 'loss risk by waiting')}
+                      Range: ₹{result.netBenefitMin.toLocaleString('en-IN')} to +₹{result.netBenefitMax.toLocaleString('en-IN')}
                     </span>
                   </div>
                 </div>

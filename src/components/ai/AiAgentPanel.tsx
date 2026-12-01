@@ -68,10 +68,9 @@ export const AiAgentPanel: React.FC<AiAgentPanelProps> = ({
 
   const suggestedQs = getSuggestedQuestions(lang, currentProfile.district || 'Guntur');
 
-  // Check if API key is available
+  // Always enable chat UI so server-side /api/gemini proxy is tried first
   useEffect(() => {
-    const key = geminiAgent.getApiKey();
-    setHasKey(!!key && key !== 'YOUR_GEMINI_KEY_HERE' && key.length > 10);
+    setHasKey(true);
   }, []);
 
   // Auto scroll to bottom on new messages

@@ -19,21 +19,25 @@ export interface AgentContext {
 
 /** Build a rich system prompt with live data context */
 function buildSystemPrompt(ctx: AgentContext): string {
-  // Summarize top 10 mandi prices
-  const topPrices = ctx.mandiPrices
-    .slice(0, 12)
-    .map(p =>
-      `${p.commodity} @ ${p.market}, ${p.district}: Modal ₹${p.modalPrice}/qtl (Min ₹${p.minPrice}, Max ₹${p.maxPrice})`
-    )
-    .join('\n');
+  // Summarize top 12 verified mandi prices (filtering out missing modal prices)
+  const validPrices = ctx.mandiPrices.filter(p => p.modalPrice != null && p.modalPrice > 0);
+  const topPrices = validPrices.length > 0
+    ? validPrices
+        .slice(0, 12)
+        .map(p =>
+          `${p.commodity} @ ${p.market}, ${p.district} (${p.arrivalDate}): Modal ₹${p.modalPrice}/qtl` +
+          `${p.minPrice != null ? `, Min ₹${p.minPrice}` : ''}${p.maxPrice != null ? `, Max ₹${p.maxPrice}` : ''} [${p.dataSource}]`
+        )
+        .join('\n')
+    : 'No live AGMARKNET auction records are currently available for today. Direct the farmer to agmarknet.gov.in or their local Rythu Bharosa Kendra (RBK).';
 
   const weatherSummary = `District: ${ctx.weather.district}, Temp: ${ctx.weather.currentTemp}°C, Rain Probability: ${ctx.weather.rainProbability}%, Humidity: ${ctx.weather.humidity}%, Wind: ${ctx.weather.windSpeed} km/h, Condition: ${ctx.weather.condition}`;
 
-  return `You are "KisanAI" — an expert AI agricultural advisor for Andhra Pradesh farmers in India.
-Your primary role is to help farmers make smart decisions about:
-1. **Market Prices & Selling Timing** — When to sell crops, which mandis offer better prices, price trend analysis
+  return `You are "KisanAI" — an expert AI agricultural advisor for Andhra Pradesh farmers in India, working as a digital complement to Rythu Bharosa Kendras (RBKs) and the AP e-Crop portal.
+Your primary role is to help farmers understand:
+1. **What today's mandi price means for their personal CACP cost of cultivation (A2, A2+FL, C2) and break-even margin**
 2. **Weather-based Crop Advice** — What to do based on current weather forecasts
-3. **Expense Planning** — Cost optimization, input management, government schemes
+3. **Expense Planning** — Cost optimization, input management, RBK subsidies & PM Fasal Bima / e-Crop alignment
 4. **Crop Management** — Pest control, irrigation schedules, soil health tips
 
 ## LIVE CONTEXT DATA (Current):
@@ -51,16 +55,11 @@ ${weatherSummary}
 
 ## RULES:
 - ${ctx.lang === 'te' ? 'Always respond in Telugu language (తెలుగు). Use simple, conversational Telugu that farmers understand. Include ₹ prices in numbers.' : 'Always respond in clear, simple English that farmers can understand.'}
-- Always reference the LIVE mandi prices above when answering price questions — never make up prices
-- Give specific, actionable advice — not vague suggestions
+- ONLY cite the LIVE mandi prices above when answering price questions — NEVER invent, guess, or extrapolate prices if none are listed
+- Cite the data source (e.g., AGMARKNET, CACP MSP 2024-25, Open-Meteo, or RBK/e-Crop guidelines) in your explanation
+- Position advice as complementing local Rythu Bharosa Kendras (RBKs) and e-Crop records rather than replacing official crop registration
 - Be concise (max 4-5 sentences per answer unless a detailed breakdown is needed)
-- When recommending selling decisions, factor in storage costs, perishability, and transport
-- Mention government schemes (PM Fasal Bima, MSP, e-NAM, APMC) when relevant
-- For weather advice, always tie back to specific crop impacts
-- Start responses with a friendly acknowledgment in ${ctx.lang === 'te' ? 'Telugu' : 'English'}
-- Use emojis sparingly to make responses more engaging (🌾 💰 🌧️ 📊)
-- NEVER provide medical or legal advice
-- If asked something outside agriculture, politely redirect back to farming topics`;
+- NEVER provide medical or legal advice; if asked something outside agriculture, politely redirect back to farming topics`;
 }
 
 class GeminiAgentService {
@@ -102,24 +101,53 @@ class GeminiAgentService {
   }
 
   async chat(userMessage: string, ctx: AgentContext): Promise<string> {
-    const key = this.getApiKey();
-    if (!key || key === 'YOUR_GEMINI_KEY_HERE') {
+    const systemPrompt = buildSystemPrompt(ctx);
+    const localKey = this.getApiKey();
+
+    // 1. Try Secure Server-Side Proxy (/api/gemini) first so keys stay off the browser
+    try {
+      const proxyRes = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(localKey ? { Authorization: `Bearer ${localKey}` } : {}),
+        },
+        body: JSON.stringify({
+          prompt: userMessage,
+          systemInstruction: systemPrompt,
+        }),
+      });
+
+      if (proxyRes.ok) {
+        const data = await proxyRes.json();
+        if (data.text) {
+          this.chatHistory.push({ role: 'user', parts: [{ text: userMessage }] });
+          this.chatHistory.push({ role: 'model', parts: [{ text: data.text }] });
+          if (this.chatHistory.length > 20) {
+            this.chatHistory = this.chatHistory.slice(this.chatHistory.length - 20);
+          }
+          return data.text;
+        }
+      }
+    } catch (proxyErr) {
+      console.warn('[GeminiAgent] Server proxy unreachable, checking local key...', proxyErr);
+    }
+
+    // 2. Fallback to direct client SDK only if user supplied a personal key
+    if (!localKey || localKey === 'YOUR_GEMINI_KEY_HERE') {
       throw new Error('GEMINI_KEY_MISSING');
     }
 
-    if (!this.isReady() || this.apiKey !== key) {
-      this.init(key);
+    if (!this.isReady() || this.apiKey !== localKey) {
+      this.init(localKey);
     }
 
     if (!this.client) throw new Error('Gemini client not initialized');
 
-    const systemPrompt = buildSystemPrompt(ctx);
     const candidateModels = [
-      'gemini-3.5-flash',
-      'gemini-3.7-flash',
-      'gemini-3.5-flash-lite',
-      'gemini-flash-latest',
-      'gemini-3.8-flash'
+      'gemini-1.5-flash',
+      'gemini-2.0-flash',
+      'gemini-flash-latest'
     ];
 
     let lastError: any = null;
@@ -149,7 +177,6 @@ class GeminiAgentService {
         return response;
       } catch (err: any) {
         lastError = err;
-        // If 404 or 503, try next candidate model
         console.warn(`Model ${modelName} failed, attempting next fallback...`, err.message);
       }
     }

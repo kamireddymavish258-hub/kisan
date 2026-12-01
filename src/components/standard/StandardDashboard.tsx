@@ -81,20 +81,18 @@ export const StandardDashboard: React.FC<StandardDashboardProps> = ({
 
   return (
     <div className="space-y-7 max-w-6xl mx-auto pb-14">
-      
+
       {/* Urgent Announcements Banner (If active) */}
       {announcements.filter(a => a.active).map((ann) => (
         <div
           key={ann.id}
-          className={`p-4 sm:p-5 rounded-2xl border flex items-start gap-3.5 shadow-md ${
-            ann.severity === 'urgent'
+          className={`p-4 sm:p-5 rounded-2xl border flex items-start gap-3.5 shadow-md ${ann.severity === 'urgent'
               ? 'bg-rose-50/95 border-rose-300 text-rose-950'
               : 'bg-amber-50/95 border-amber-300 text-amber-950'
-          }`}
+            }`}
         >
-          <AlertTriangle className={`w-5 h-5 flex-shrink-0 mt-0.5 ${
-            ann.severity === 'urgent' ? 'text-rose-600' : 'text-amber-600'
-          }`} />
+          <AlertTriangle className={`w-5 h-5 flex-shrink-0 mt-0.5 ${ann.severity === 'urgent' ? 'text-rose-600' : 'text-amber-600'
+            }`} />
           <div className="flex-1">
             <div className="font-black text-sm sm:text-base">
               {lang === 'te' ? ann.titleTe : ann.title}
@@ -111,9 +109,9 @@ export const StandardDashboard: React.FC<StandardDashboardProps> = ({
 
       {/* Main KPI Row: Weather, Farm Acreage, Financial Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
+
         {/* 1. Live Weather Summary Card */}
-        <div 
+        <div
           onClick={() => onNavigateTab('weather')}
           className="glass-card p-6 border-2 border-emerald-100 hover:border-emerald-600 transition-all cursor-pointer flex flex-col justify-between group"
         >
@@ -161,13 +159,21 @@ export const StandardDashboard: React.FC<StandardDashboardProps> = ({
             <div className="text-3xl sm:text-4xl font-black text-emerald-950">
               {totalAcres} <span className="text-sm font-bold text-emerald-800">{t.cropsAcres}</span>
             </div>
-            <div className="text-xs text-slate-500 font-semibold mt-1">
-              వరి (4.0 ac), మిరప (1.5 ac), టమోటా (1.5 ac)
+            <div className="text-xs text-slate-500 font-semibold mt-1 truncate">
+              {crops.length > 0
+                ? crops.slice(0, 3).map(c => `${lang === 'te' ? c.nameTe.split(' ')[0] : c.cropType} (${c.cultivationArea} ac)`).join(', ')
+                : (lang === 'te' ? 'పంటలు నమోదు కాలేదు' : 'No active crops registered')}
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 text-xs font-black text-emerald-900">
-            <span>{lang === 'te' ? 'కోతకు సిద్ధంగా: టమోటా' : 'Harvest Ready: Tomato'}</span>
+            <span>
+              {(() => {
+                const readyCrop = crops.find(c => c.stage === 'harvesting');
+                if (!readyCrop) return lang === 'te' ? 'పంటల స్థితి చూడండి' : 'Manage Cultivation Stages';
+                return lang === 'te' ? `కోతకు సిద్ధంగా: ${readyCrop.nameTe.split(' ')[0]}` : `Harvest Ready: ${readyCrop.name.split(' ')[0]}`;
+              })()}
+            </span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </div>
         </div>
@@ -220,25 +226,38 @@ export const StandardDashboard: React.FC<StandardDashboardProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-          {mandiPrices.slice(0, 4).map((m) => (
-            <div
-              key={m.id}
-              onClick={() => onNavigateTab('mandi')}
-              className="p-4 rounded-2xl bg-white border border-emerald-100 hover:border-emerald-500 cursor-pointer transition-all shadow-xs hover:shadow-sm"
-            >
-              <div className="text-xs font-bold text-slate-500 truncate">
-                {lang === 'te' ? m.commodityTe : m.commodity}
+        {mandiPrices.length === 0 ? (
+          <div className="p-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-center text-xs font-semibold text-slate-500">
+            {lang === 'te'
+              ? 'ప్రస్తుతం లైవ్ AGMARKNET ధరలు అందుబాటులో లేవు. దయచేసి మండి విభాగంలో సింక్ చేయండి.'
+              : 'No live AGMARKNET mandi rates currently loaded. Open Mandi Rates to sync or check agmarknet.gov.in.'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            {mandiPrices.slice(0, 4).map((m) => (
+              <div
+                key={m.id}
+                onClick={() => onNavigateTab('mandi')}
+                className="p-4 rounded-2xl bg-white border border-emerald-100 hover:border-emerald-500 cursor-pointer transition-all shadow-xs hover:shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <div className="text-xs font-bold text-slate-500 truncate">
+                    {lang === 'te' ? m.commodityTe : m.commodity}
+                  </div>
+                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    {m.statusLabel === 'live' ? 'LIVE' : m.statusLabel === 'delayed' ? 'DELAYED' : 'N/A'}
+                  </span>
+                </div>
+                <div className="text-xl font-black text-emerald-950 mt-1">
+                  {m.modalPrice != null ? `₹${m.modalPrice.toLocaleString('en-IN')}` : 'Not Available'}
+                </div>
+                <div className="text-[11px] text-emerald-700 font-bold truncate mt-0.5">
+                  {lang === 'te' ? m.marketTe : m.market} • {m.arrivalDate}
+                </div>
               </div>
-              <div className="text-xl font-black text-emerald-950 mt-1">
-                ₹{m.modalPrice.toLocaleString('en-IN')}
-              </div>
-              <div className="text-[11px] text-emerald-700 font-bold truncate mt-0.5">
-                📍 {lang === 'te' ? m.marketTe : m.market}
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* KisanAI Real-Time Market & Farming Advisory Panel */}
@@ -340,7 +359,7 @@ export const StandardDashboard: React.FC<StandardDashboardProps> = ({
 
       {/* Two Column Section: Active Crops Progress & AI Quick Advisor Highlight */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
-        
+
         {/* Active Crops Lifecycle Tracker (7 cols) */}
         <div className="lg:col-span-7 glass-panel p-6 sm:p-7 shadow-md">
           <div className="flex items-center justify-between mb-4">
@@ -394,7 +413,7 @@ export const StandardDashboard: React.FC<StandardDashboardProps> = ({
 
         {/* AI Selling Recommendation & By-Product Promo (5 cols) */}
         <div className="lg:col-span-5 space-y-6">
-          
+
           {/* AI Sell Advisor Callout */}
           <div
             onClick={() => onNavigateTab('advisor')}

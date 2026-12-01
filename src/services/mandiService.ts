@@ -1,5 +1,5 @@
 import { MandiPrice, CropType, CommodityCategory } from '../types';
-import { initialMandiPrices } from '../data/mockData';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface CommodityInfo {
   cropType: CropType;
@@ -155,6 +155,59 @@ export async function testDataGovApiKey(apiKey: string): Promise<{
   }
 }
 
+export function computeMandiStatusLabel(arrivalDateStr: string | undefined, modalPrice: number | null): 'live' | 'delayed' | 'not_available' {
+  if (modalPrice == null || modalPrice <= 0) return 'not_available';
+  if (!arrivalDateStr) return 'delayed';
+
+  // AGMARKNET arrival_date format is DD/MM/YYYY
+  let parsed: Date | null = null;
+  const ddmmyyyy = arrivalDateStr.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (ddmmyyyy) {
+    parsed = new Date(Number(ddmmyyyy[3]), Number(ddmmyyyy[2]) - 1, Number(ddmmyyyy[1]));
+  } else {
+    const d = new Date(arrivalDateStr);
+    if (!isNaN(d.getTime())) parsed = d;
+  }
+
+  if (!parsed) return 'delayed';
+  const diffDays = Math.floor((Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24));
+  return diffDays <= 1 ? 'live' : 'delayed';
+}
+
+export async function fetchMandiPriceHistory(cropType: CropType): Promise<{ day: string; price: number; market: string }[]> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const { data, error } = await supabase
+      .from('mandi_price_history')
+      .select('arrival_date, modal_price, market')
+      .eq('crop_type', cropType)
+      .order('arrival_date', { ascending: true })
+      .limit(60);
+
+    if (error || !data || data.length === 0) return [];
+
+    // Aggregate daily modal average across reporting AP yards
+    const byDate = new Map<string, { sum: number; count: number; market: string }>();
+    for (const row of data) {
+      const price = Number(row.modal_price);
+      if (isNaN(price) || price <= 0) continue;
+      const key = String(row.arrival_date);
+      const entry = byDate.get(key) || { sum: 0, count: 0, market: String(row.market || 'AP Yard') };
+      entry.sum += price;
+      entry.count += 1;
+      byDate.set(key, entry);
+    }
+
+    return Array.from(byDate.entries()).map(([day, val]) => ({
+      day,
+      price: Math.round(val.sum / val.count),
+      market: val.count > 1 ? `${val.count} AP Yards Avg` : val.market,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchLiveMandiPricesWithStatus(): Promise<{
   prices: MandiPrice[];
   syncInfo: MandiSyncInfo;
@@ -162,52 +215,54 @@ export async function fetchLiveMandiPricesWithStatus(): Promise<{
   const apiKey = getStoredMandiApiKey();
   const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  if (!apiKey) {
-    return {
-      prices: initialMandiPrices,
-      syncInfo: {
-        isLive: false,
-        status: 'fallback',
-        message: 'No API key configured in .env or storage. Using verified AP AGMARKNET dataset.',
-        messageTe: 'API కీ నమోదు కాలేదు. ప్రామాణిక ఏపీ వ్యవసాయ మార్కెట్ ధరలు చూపబడుతున్నాయి.',
-        lastSyncTime: now,
-        totalRecords: initialMandiPrices.length,
-        apiKeyUsed: ''
-      }
-    };
-  }
-
   try {
-    // Request up to 500 records so all AP districts and commodity auctions are covered
-    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?api-key=${encodeURIComponent(apiKey)}&format=json&limit=500&filters%5Bstate%5D=Andhra%20Pradesh`;
+    // Request up to 500 records so all AP districts and commodity auctions are covered.
+    // If apiKey is absent in browser, /api/datagov proxy injects server-side DATAGOV_API_KEY.
+    const keyParam = apiKey ? `&api-key=${encodeURIComponent(apiKey)}` : '';
+    const endpoint = `/api/datagov/resource/${DATAGOV_RESOURCE_ID}?format=json&limit=500&filters%5Bstate%5D=Andhra%20Pradesh${keyParam}`;
     const res = await fetch(endpoint);
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        prices: [],
+        syncInfo: {
+          isLive: false,
+          status: 'unauthorized',
+          message: 'AGMARKNET API key missing or unauthorized. Configure DATAGOV_API_KEY in Vercel or check agmarknet.gov.in directly.',
+          messageTe: 'AGMARKNET API కీ అందుబాటులో లేదు లేదా చెల్లుబాటు కాలేదు. అధికారిక ధరల కోసం agmarknet.gov.in చూడండి.',
+          lastSyncTime: now,
+          totalRecords: 0,
+          apiKeyUsed: apiKey ? 'Configured' : 'Server Proxy'
+        }
+      };
+    }
 
     if (res.status === 429) {
       return {
-        prices: initialMandiPrices,
+        prices: [], // Do NOT substitute sample rows as live data
         syncInfo: {
           isLive: false,
           status: 'rate_limited',
-          message: 'Demo API key rate limit reached (HTTP 429). Connect your free personal data.gov.in key for live updates.',
-          messageTe: 'డెమో API కీ లిమిట్ దాటింది (HTTP 429). లైవ్ అప్‌డేట్స్ కోసం మీ సొంత API కీని నమోదు చేయండి.',
+          message: 'AGMARKNET Live API rate limit reached (HTTP 429). To avoid misleading data, sample rows are not displayed as live prices. View official daily updates at agmarknet.gov.in.',
+          messageTe: 'ప్రభుత్వ API రేట్ లిమిట్ దాటింది (HTTP 429). తప్పుడు సమాచారాన్ని నివారించడానికి నమూనా ధరలు చూపించబడవు. అధికారిక agmarknet.gov.in లో చూడండి.',
           lastSyncTime: now,
-          totalRecords: initialMandiPrices.length,
-          apiKeyUsed: apiKey
+          totalRecords: 0,
+          apiKeyUsed: apiKey ? 'Configured' : 'Server Proxy'
         }
       };
     }
 
     if (!res.ok) {
       return {
-        prices: initialMandiPrices,
+        prices: [],
         syncInfo: {
           isLive: false,
           status: 'error',
-          message: `data.gov.in responded with HTTP ${res.status}. Falling back to cached market rates.`,
-          messageTe: `ప్రభుత్వ పోర్టల్ నుండి HTTP ${res.status} వచ్చింది. తాజా మార్కెట్ ధరలు చూపబడుతున్నాయి.`,
+          message: `data.gov.in responded with HTTP ${res.status}. Live mandi feed is temporarily unreachable. Official portal: agmarknet.gov.in.`,
+          messageTe: `ప్రభుత్వ పోర్టల్ నుండి HTTP ${res.status} వచ్చింది. లైవ్ డేటా తాత్కాలికంగా నిలిచిపోయింది.`,
           lastSyncTime: now,
-          totalRecords: initialMandiPrices.length,
-          apiKeyUsed: apiKey
+          totalRecords: 0,
+          apiKeyUsed: apiKey ? 'Configured' : 'Server Proxy'
         }
       };
     }
@@ -217,29 +272,35 @@ export async function fetchLiveMandiPricesWithStatus(): Promise<{
 
     if (!Array.isArray(records) || records.length === 0) {
       return {
-        prices: initialMandiPrices,
+        prices: [],
         syncInfo: {
           isLive: true,
           status: 'fallback',
-          message: 'Connected to AGMARKNET Live. Today\'s mandi auctions are still updating; showing latest confirmed AP rates.',
-          messageTe: 'లైవ్ AGMARKNET తో అనుసంధానమైంది. నేటి వేలం ధరలు నమోదు అవుతున్నాయి.',
+          message: 'Connected to AGMARKNET Live. Today\'s mandi auction records have not been published yet for this query on data.gov.in.',
+          messageTe: 'లైవ్ AGMARKNET తో అనుసంధానమైంది. నేటి వేలం రికార్డులు ఇంకా పోర్టల్‌లో నమోదు కాలేదు.',
           lastSyncTime: now,
-          totalRecords: initialMandiPrices.length,
-          apiKeyUsed: apiKey
+          totalRecords: 0,
+          apiKeyUsed: apiKey ? 'Configured' : 'Server Proxy'
         }
       };
     }
 
-    // Map government API records to KisanSethu format
+    // Map government API records strictly to real values without guessing
     const mappedPrices: MandiPrice[] = records.map((r: any, idx: number) => {
       const commStr = (r.commodity || '').toLowerCase();
       const identified = identifyCommodity(commStr, r.commodity || '');
       const cropType: CropType = identified.cropType;
       const commodityTe = identified.commodityTe;
 
-      const modalPrice = Number(r.modal_price) || 2000;
-      const minPrice = Number(r.min_price) || Math.round(modalPrice * 0.95);
-      const maxPrice = Number(r.max_price) || Math.round(modalPrice * 1.05);
+      // Parse actual numerical values; if missing or invalid, record null (never invent ₹2,000)
+      const rawModal = r.modal_price != null && r.modal_price !== '' ? Number(r.modal_price) : null;
+      const rawMin = r.min_price != null && r.min_price !== '' ? Number(r.min_price) : null;
+      const rawMax = r.max_price != null && r.max_price !== '' ? Number(r.max_price) : null;
+
+      const modalPrice = rawModal != null && !isNaN(rawModal) && rawModal > 0 ? Math.round(rawModal) : null;
+      const minPrice = rawMin != null && !isNaN(rawMin) && rawMin > 0 ? Math.round(rawMin) : null;
+      const maxPrice = rawMax != null && !isNaN(rawMax) && rawMax > 0 ? Math.round(rawMax) : null;
+      const statusLabel = computeMandiStatusLabel(r.arrival_date, modalPrice);
 
       return {
         id: `gov-mandi-${idx}`,
@@ -248,46 +309,48 @@ export async function fetchLiveMandiPricesWithStatus(): Promise<{
         cropType: cropType,
         category: identified.category,
         state: r.state || 'Andhra Pradesh',
-        district: r.district || 'Guntur',
+        district: r.district || 'AP District',
         market: r.market || 'AP Agricultural Market Yard',
         marketTe: `${r.market || 'మార్కెట్'} యార్డ్`,
-        variety: r.variety || 'Common Standard',
-        arrivalDate: r.arrival_date || new Date().toISOString().split('T')[0],
-        minPrice: Math.round(minPrice),
-        maxPrice: Math.round(maxPrice),
-        modalPrice: Math.round(modalPrice),
-        prevModalPrice: Math.round(modalPrice * 0.98),
+        variety: r.variety || 'Common / Standard',
+        arrivalDate: r.arrival_date || 'Not Available',
+        minPrice,
+        maxPrice,
+        modalPrice,
+        prevModalPrice: null, // OGD single-day endpoint does not provide yesterday's price; do not fake it
         unit: '₹/Quintal',
-        isLive: true,
-        dataSource: 'data.gov.in (AGMARKNET Official Live API)',
-        lastUpdated: 'Just now (Live Sync)'
+        isLive: statusLabel === 'live',
+        dataSource: 'AGMARKNET (DMI, Ministry of Agriculture & Farmers Welfare)',
+        lastUpdated: r.arrival_date ? `Arrival: ${r.arrival_date}` : 'Live Sync',
+        distanceKm: null, // Computed from real GPS coordinates only
+        statusLabel
       };
     });
 
     return {
-      prices: mappedPrices.length > 0 ? mappedPrices : initialMandiPrices,
+      prices: mappedPrices,
       syncInfo: {
         isLive: true,
         status: 'live',
-        message: `Connected to AGMARKNET Live! Auto-synced ${records.length} AP market records.`,
-        messageTe: `లైవ్ AGMARKNET తో అనుసంధానమైంది! ${records.length} ఏపీ మార్కెట్ రికార్డులు నవీకరించబడ్డాయి.`,
+        message: `Connected to AGMARKNET Live! Retrieved ${mappedPrices.length} verified AP market records.`,
+        messageTe: `లైవ్ AGMARKNET తో అనుసంధానమైంది! ${mappedPrices.length} ఏపీ మార్కెట్ రికార్డులు నవీకరించబడ్డాయి.`,
         lastSyncTime: now,
-        totalRecords: records.length,
-        apiKeyUsed: apiKey
+        totalRecords: mappedPrices.length,
+        apiKeyUsed: apiKey ? 'Configured' : 'Server Proxy'
       }
     };
   } catch (error: any) {
-    console.warn('Live Mandi API error, using verified AP cache:', error);
+    console.warn('Live Mandi API error:', error);
     return {
-      prices: initialMandiPrices,
+      prices: [],
       syncInfo: {
         isLive: false,
         status: 'error',
-        message: 'Could not connect to data.gov.in API. Displaying verified AP dataset.',
-        messageTe: 'ప్రభుత్వ API అనుసంధాన లోపం. ప్రామాణిక ఏపీ ధరలు చూపబడుతున్నాయి.',
+        message: `Connection to AGMARKNET failed: ${error?.message || 'Network unreachable'}. Sample rows are not substituted as live data. Visit agmarknet.gov.in.`,
+        messageTe: 'ప్రభుత్వ API అనుసంధాన లోపం. తప్పుడు సమాచారం నివారించడానికి నమూనా ధరలు చూపించబడవు.',
         lastSyncTime: now,
-        totalRecords: initialMandiPrices.length,
-        apiKeyUsed: apiKey
+        totalRecords: 0,
+        apiKeyUsed: apiKey ? 'Configured' : 'Server Proxy'
       }
     };
   }

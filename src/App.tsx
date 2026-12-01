@@ -21,7 +21,6 @@ import {
   initialCrops,
   initialExpenses,
   initialSales,
-  initialMandiPrices,
   initialByProducts,
   initialAnnouncements,
   initialAuditLogs
@@ -201,10 +200,7 @@ export function App() {
     return initialSales;
   });
 
-  const [mandiPrices, setMandiPrices] = useState<MandiPrice[]>(() => {
-    const saved = localStorage.getItem('kisan_mandi');
-    return saved ? JSON.parse(saved) : initialMandiPrices;
-  });
+  const [mandiPrices, setMandiPrices] = useState<MandiPrice[]>([]);
 
   const [byProducts] = useState<ByProduct[]>(initialByProducts);
 
@@ -362,12 +358,11 @@ export function App() {
     if (!silent) setIsMandiSyncing(true);
     try {
       const { prices, syncInfo } = await fetchLiveMandiPricesWithStatus();
-      if (prices && prices.length > 0) {
-        setMandiPrices(prices);
-      }
+      setMandiPrices(prices);
       setMandiSyncInfo(syncInfo);
     } catch (err) {
       console.warn('Mandi live sync error:', err);
+      setMandiPrices([]);
     } finally {
       if (!silent) setIsMandiSyncing(false);
     }
@@ -668,6 +663,8 @@ export function App() {
             lang={lang}
             syncInfo={mandiSyncInfo ?? undefined}
             isSyncing={isMandiSyncing}
+            crops={activeCrops}
+            expenses={activeExpenses}
             onRefresh={() => syncMandiRates(false)}
             onSaveApiKey={async (key) => {
               saveMandiApiKey(key);

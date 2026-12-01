@@ -2,10 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Mic,
   Languages,
-  Sparkles,
   ShieldAlert,
   ChevronDown,
   LayoutDashboard,
+  LayoutGrid,
   Check,
   UserPlus,
   Users,
@@ -120,7 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               title={t.modeSimpleDesc}
             >
-              <span className="text-base">🖼️</span>
+              <LayoutGrid className={`w-4 h-4 ${mode === 'simple' ? 'text-amber-300' : 'text-emerald-700'}`} />
               <span>{t.modeSimple}</span>
             </button>
 
@@ -308,7 +308,7 @@ export const Header: React.FC<HeaderProps> = ({
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${mode === 'simple' ? 'bg-emerald-900 text-white shadow-sm' : 'text-emerald-900 bg-emerald-50/70'
               }`}
           >
-            <span>🖼️</span>
+            <LayoutGrid className="w-3.5 h-3.5" />
             <span>{t.modeSimple}</span>
           </button>
           <button

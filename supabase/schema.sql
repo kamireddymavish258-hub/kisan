@@ -142,32 +142,140 @@ create table if not exists public.audit_logs (
   created_at timestamptz default now()
 );
 
+-- ─────────────────────────────────
+-- MANDI PRICE HISTORY (For real seasonal trend ranges)
+-- ─────────────────────────────────
+create table if not exists public.mandi_price_history (
+  id            text primary key,
+  commodity     text not null,
+  crop_type     text not null,
+  district      text not null,
+  market        text not null,
+  arrival_date  date not null,
+  min_price     numeric(10,2),
+  max_price     numeric(10,2),
+  modal_price   numeric(10,2) not null,
+  source        text not null default 'AGMARKNET',
+  created_at    timestamptz default now()
+);
+
+create index if not exists mandi_history_crop_date_idx on public.mandi_price_history(crop_type, arrival_date);
+
 -- ============================================================
--- ROW LEVEL SECURITY (RLS)
--- Enable RLS so each farmer can only see their own data.
--- The anon key (public) can only read announcements.
--- Use the service_role key (server-side) to bypass RLS.
+-- ROW LEVEL SECURITY (RLS) — STRICT PER-USER & ROLE ISOLATION
+-- No visitor holding the public anon key can read or mutate
+-- another farmer's private profile, farm, expense, or sale data.
 -- ============================================================
 
-alter table public.profiles       enable row level security;
-alter table public.farms          enable row level security;
-alter table public.crops          enable row level security;
-alter table public.expenses       enable row level security;
-alter table public.sales          enable row level security;
-alter table public.announcements  enable row level security;
-alter table public.audit_logs     enable row level security;
+alter table public.profiles            enable row level security;
+alter table public.farms               enable row level security;
+alter table public.crops               enable row level security;
+alter table public.expenses            enable row level security;
+alter table public.sales               enable row level security;
+alter table public.announcements       enable row level security;
+alter table public.audit_logs          enable row level security;
+alter table public.mandi_price_history enable row level security;
 
--- For this app we use custom mobile+PIN auth (not Supabase auth),
--- so we grant full access to anon role (the app validates login itself).
--- For production with many users, switch to Supabase Auth + per-user policies.
+-- Helper check for Admin role from JWT or profile
+create or replace function public.is_admin()
+returns boolean as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid()::text and role = 'admin'
+  );
+$$ language sql security definer;
 
-create policy "allow_all_profiles"      on public.profiles      for all using (true) with check (true);
-create policy "allow_all_farms"         on public.farms         for all using (true) with check (true);
-create policy "allow_all_crops"         on public.crops         for all using (true) with check (true);
-create policy "allow_all_expenses"      on public.expenses      for all using (true) with check (true);
-create policy "allow_all_sales"         on public.sales         for all using (true) with check (true);
-create policy "allow_all_announcements" on public.announcements for all using (true) with check (true);
-create policy "allow_all_audit_logs"    on public.audit_logs    for all using (true) with check (true);
+-- 1. PROFILES: Farmers see/edit ONLY their own profile; Admins can view all
+create policy "profiles_select_own"
+  on public.profiles for select
+  using (auth.uid()::text = id or public.is_admin());
+
+create policy "profiles_insert_own"
+  on public.profiles for insert
+  with check (auth.uid()::text = id);
+
+create policy "profiles_update_own"
+  on public.profiles for update
+  using (auth.uid()::text = id)
+  with check (auth.uid()::text = id);
+
+-- 2. FARMS: Owned by farmer (user_id = auth.uid())
+create policy "farms_owner_all"
+  on public.farms for all
+  using (user_id = auth.uid()::text or public.is_admin())
+  with check (user_id = auth.uid()::text);
+
+-- 3. CROPS: Linked to farms owned by the farmer
+create policy "crops_owner_all"
+  on public.crops for all
+  using (
+    exists (
+      select 1 from public.farms f
+      where f.id = crops.farm_id and (f.user_id = auth.uid()::text or public.is_admin())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.farms f
+      where f.id = crops.farm_id and f.user_id = auth.uid()::text
+    )
+  );
+
+-- 4. EXPENSES: Linked to farms owned by the farmer
+create policy "expenses_owner_all"
+  on public.expenses for all
+  using (
+    exists (
+      select 1 from public.farms f
+      where f.id = expenses.farm_id and (f.user_id = auth.uid()::text or public.is_admin())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.farms f
+      where f.id = expenses.farm_id and f.user_id = auth.uid()::text
+    )
+  );
+
+-- 5. SALES: Linked to crops on farms owned by the farmer
+create policy "sales_owner_all"
+  on public.sales for all
+  using (
+    exists (
+      select 1 from public.crops c
+      join public.farms f on f.id = c.farm_id
+      where c.id = sales.crop_id and (f.user_id = auth.uid()::text or public.is_admin())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.crops c
+      join public.farms f on f.id = c.farm_id
+      where c.id = sales.crop_id and f.user_id = auth.uid()::text
+    )
+  );
+
+-- 6. ANNOUNCEMENTS & MANDI HISTORY: Public read, Admin write only
+create policy "announcements_public_read"
+  on public.announcements for select
+  using (active = true or public.is_admin());
+
+create policy "announcements_admin_write"
+  on public.announcements for insert
+  with check (public.is_admin());
+
+create policy "mandi_history_public_read"
+  on public.mandi_price_history for select
+  using (true);
+
+create policy "mandi_history_service_write"
+  on public.mandi_price_history for insert
+  with check (public.is_admin());
+
+-- 7. AUDIT LOGS: Admin read only
+create policy "audit_logs_admin_only"
+  on public.audit_logs for select
+  using (public.is_admin());
 
 -- ============================================================
 -- SEED DATA  (Demo profiles, same as mockData.ts)

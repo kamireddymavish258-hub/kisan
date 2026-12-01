@@ -135,15 +135,16 @@ export interface MandiPrice {
   marketTe: string;
   variety: string;
   arrivalDate: string;
-  minPrice: number;
-  maxPrice: number;
-  modalPrice: number;
-  prevModalPrice: number;
+  minPrice: number | null;
+  maxPrice: number | null;
+  modalPrice: number | null;
+  prevModalPrice?: number | null;
   unit: string;
   isLive: boolean;
   dataSource: string;
   lastUpdated: string;
-  distanceKm?: number;
+  distanceKm?: number | null;
+  statusLabel?: 'live' | 'delayed' | 'not_available';
 }
 
 export interface ByProduct {
@@ -219,14 +220,29 @@ export interface SellDecisionResult {
   harvestQuantityQuintals: number;
   currentImmediateRevenue: number;
   recommendation: 'sell_now' | 'consider_waiting' | 'sell_partial';
-  confidenceScore: number; // 0-100
+  confidenceScore?: number; // Deprecated: use riskLevel & range
+  riskLevel: 'low' | 'moderate' | 'high';
   projectedPriceInWeeks: number;
+  projectedPriceMin: number;
+  projectedPriceMax: number;
   projectedWeeks: number;
   storageCostTotal: number;
   transportDifferential: number;
+  interestCostOnDelayedCapital: number;
   qualityLossPercentage: number;
   projectedNetRevenue: number;
-  netBenefitDifference: number; // positive = waiting is profitable, negative = sell now
+  projectedNetRevenueMin: number;
+  projectedNetRevenueMax: number;
+  netBenefitDifference: number; // Midpoint expected net gain/loss
+  netBenefitMin: number;
+  netBenefitMax: number;
+  partialSplit?: {
+    sellNowQuintals: number;
+    holdQuintals: number;
+    immediateCashGenerated: number;
+    projectedFutureRevenue: number;
+  };
+  benchmarkSource: string;
   reasons: { en: string; te: string }[];
   risks: { en: string; te: string; level: 'low' | 'medium' | 'high' }[];
   assumptions: { en: string; te: string }[];

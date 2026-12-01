@@ -1,15 +1,15 @@
 import React from 'react';
 import {
-  Home,
-  CloudSun,
-  TrendingUp,
-  BrainCircuit,
-  Sprout,
-  Wallet,
+  LayoutDashboard,
+  Cloud,
+  IndianRupee,
+  Lightbulb,
+  Leaf,
+  PiggyBank,
   Recycle,
-  BarChart3,
-  ShieldAlert,
-  Sparkles
+  FileBarChart2,
+  ShieldCheck,
+  Bot
 } from 'lucide-react';
 import { Language, UserRole } from '../../types';
 import { translations } from '../../i18n/translations';
@@ -30,25 +30,25 @@ export const Navbar: React.FC<NavbarProps> = ({
   const t = translations[lang];
 
   const navItems = [
-    { id: 'dashboard', label: t.navDashboard, icon: Home, teIcon: '🏡' },
-    { id: 'ai-agent', label: t.navAiAgent, icon: Sparkles, teIcon: '🤖' },
-    { id: 'weather', label: t.navWeather, icon: CloudSun, teIcon: '🌦️' },
-    { id: 'mandi', label: t.navMandi, icon: TrendingUp, teIcon: '📊' },
-    { id: 'advisor', label: t.navAdvisor, icon: BrainCircuit, teIcon: '💡' },
-    { id: 'crops', label: t.navCrops, icon: Sprout, teIcon: '🌱' },
-    { id: 'finance', label: t.navFinance, icon: Wallet, teIcon: '💰' },
-    { id: 'byproducts', label: t.navByProducts, icon: Recycle, teIcon: '🌾' },
-    { id: 'reports', label: t.navReports, icon: BarChart3, teIcon: '📈' }
+    { id: 'dashboard',  label: t.navDashboard,    icon: LayoutDashboard, color: 'text-emerald-600' },
+    { id: 'ai-agent',   label: t.navAiAgent,       icon: Bot,             color: 'text-violet-600'  },
+    { id: 'weather',    label: t.navWeather,       icon: Cloud,           color: 'text-sky-600'     },
+    { id: 'mandi',      label: t.navMandi,         icon: IndianRupee,     color: 'text-amber-600'   },
+    { id: 'advisor',    label: t.navAdvisor,       icon: Lightbulb,       color: 'text-orange-500'  },
+    { id: 'crops',      label: t.navCrops,         icon: Leaf,            color: 'text-green-600'   },
+    { id: 'finance',    label: t.navFinance,       icon: PiggyBank,       color: 'text-teal-600'    },
+    { id: 'byproducts', label: t.navByProducts,    icon: Recycle,         color: 'text-lime-600'    },
+    { id: 'reports',    label: t.navReports,       icon: FileBarChart2,   color: 'text-blue-600'    },
   ];
 
   if (userRole === 'admin') {
-    navItems.push({ id: 'admin', label: t.navAdmin, icon: ShieldAlert, teIcon: '🛡️' });
+    navItems.push({ id: 'admin', label: t.navAdmin, icon: ShieldCheck, color: 'text-rose-600' });
   }
 
   return (
-    <nav className="bg-white/85 backdrop-blur-md border-b border-emerald-950/5 shadow-[0_2px_10px_-2px_rgba(0,0,0,0.02)] overflow-x-auto scrollbar-none sticky top-16 sm:top-[72px] z-30 transition-all">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex space-x-1.5 sm:space-x-2 py-2 sm:py-2.5 min-w-max items-center">
+    <nav className="bg-white/90 backdrop-blur-lg border-b border-emerald-900/8 shadow-sm overflow-x-auto scrollbar-none sticky top-16 sm:top-[72px] z-30">
+      <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-8">
+        <div className="flex gap-1 py-2 min-w-max items-center">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -56,15 +56,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 key={item.id}
                 onClick={() => onTabChange(item.id)}
-                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl font-black text-xs sm:text-sm transition-all duration-200 whitespace-nowrap cursor-pointer select-none ${isActive
-                    ? 'bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 text-white shadow-sm shadow-emerald-950/20 scale-[1.01] border border-emerald-600/30'
-                    : 'text-emerald-950/70 hover:text-emerald-950 hover:bg-emerald-50/70 border border-transparent'
-                  }`}
+                className={`relative flex items-center gap-1.5 px-3 py-2 rounded-xl font-semibold text-[13px] transition-all duration-200 whitespace-nowrap cursor-pointer select-none ${
+                  isActive
+                    ? 'bg-emerald-900 text-white shadow-md shadow-emerald-900/25'
+                    : 'text-slate-600 hover:text-emerald-900 hover:bg-emerald-50'
+                }`}
               >
-                <Icon className={`w-4 h-4 flex-shrink-0 transition-transform ${isActive ? 'scale-110 text-amber-300' : 'text-emerald-700'}`} />
-                <span className="tracking-wide">{item.label}</span>
+                <Icon
+                  className={`w-[15px] h-[15px] flex-shrink-0 transition-colors ${
+                    isActive ? 'text-amber-300' : item.color
+                  }`}
+                />
+                <span>{item.label}</span>
                 {isActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 ml-0.5 animate-pulse"></span>
+                  <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-4 h-0.5 rounded-full bg-amber-400" />
                 )}
               </button>
             );

@@ -1,6 +1,5 @@
-// Vercel Edge Function — CORS proxy for data.gov.in AGMARKNET API
-// This replaces the Vite dev proxy in production on Vercel.
-// Runs at the edge (globally fast) with 5-minute Vercel CDN cache.
+// Vercel Edge Function — Secure CORS & Key Proxy for data.gov.in AGMARKNET API
+// Injects server-side DATAGOV_API_KEY so the API key is never exposed in the browser bundle.
 
 export const config = { runtime: 'edge' };
 
@@ -17,15 +16,39 @@ export default async function handler(request: Request): Promise<Response> {
   }
 
   const url = new URL(request.url);
+  const params = new URLSearchParams(url.search);
+
+  // Prefer server-side secret; allow explicit client override only if server key is unset
+  const serverKey = process.env.DATAGOV_API_KEY?.trim();
+  const clientKey = params.get('api-key')?.trim();
+  const effectiveKey = serverKey || clientKey;
+
+  if (!effectiveKey) {
+    return new Response(
+      JSON.stringify({
+        error: 'DATAGOV_KEY_MISSING',
+        message: 'data.gov.in API key is not configured on the server (DATAGOV_API_KEY).',
+      }),
+      {
+        status: 401,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        },
+      }
+    );
+  }
+
+  params.set('api-key', effectiveKey);
 
   // Strip the /api/datagov prefix to get the real path
   const upstreamPath = url.pathname.replace(/^\/api\/datagov/, '');
-  const upstreamUrl = `https://api.data.gov.in${upstreamPath}${url.search}`;
+  const upstreamUrl = `https://api.data.gov.in${upstreamPath}?${params.toString()}`;
 
   try {
     const upstream = await fetch(upstreamUrl, {
       headers: {
-        'User-Agent': 'KisanSethu/1.0 (Andhra Pradesh Farmer Portal; https://kisansethu.vercel.app)',
+        'User-Agent': 'KisanSethu/1.0 (Andhra Pradesh Farmer Portal)',
         Accept: 'application/json',
       },
     });
