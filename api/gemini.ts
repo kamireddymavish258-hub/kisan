@@ -110,8 +110,8 @@ export default async function handler(request: Request): Promise<Response> {
       };
     }
 
-    // Try current Gemini Flash models in order so deprecated model aliases never break production
-    const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    // Try current Gemini Flash models in order; if 404, auto-discover an active generateContent model
+    const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
     let response: Response | null = null;
     let usedModel = candidateModels[0];
     let lastErrText = '';
@@ -131,6 +131,35 @@ export default async function handler(request: Request): Promise<Response> {
       lastErrText = await res.text();
       response = res;
       if (res.status !== 404) break;
+    }
+
+    if (response?.status === 404) {
+      const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        const available = (listData.models || []).find((m: any) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent') &&
+          String(m.name || '').includes('gemini')
+        );
+        if (available?.name) {
+          usedModel = String(available.name).replace(/^models\//, '');
+          const retryRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${usedModel}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(geminiPayload),
+            }
+          );
+          if (retryRes.ok) {
+            response = retryRes;
+          } else {
+            lastErrText = await retryRes.text();
+            response = retryRes;
+          }
+        }
+      }
     }
 
     if (!response || !response.ok) {
