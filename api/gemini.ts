@@ -91,9 +91,6 @@ export default async function handler(request: Request): Promise<Response> {
       });
     }
 
-    // Call Google Generative Language REST API directly from server edge
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-
     const geminiPayload: any = {
       contents: [
         {
@@ -113,21 +110,37 @@ export default async function handler(request: Request): Promise<Response> {
       };
     }
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(geminiPayload),
-    });
+    // Try current Gemini Flash models in order so deprecated model aliases never break production
+    const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    let response: Response | null = null;
+    let usedModel = candidateModels[0];
+    let lastErrText = '';
 
-    if (!response.ok) {
-      const errText = await response.text();
+    for (const modelName of candidateModels) {
+      usedModel = modelName;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(geminiPayload),
+      });
+      if (res.ok) {
+        response = res;
+        break;
+      }
+      lastErrText = await res.text();
+      response = res;
+      if (res.status !== 404) break;
+    }
+
+    if (!response || !response.ok) {
       return new Response(
         JSON.stringify({
-          error: `Gemini API returned HTTP ${response.status}`,
-          details: errText,
+          error: `Gemini API returned HTTP ${response?.status ?? 502}`,
+          details: lastErrText,
         }),
         {
-          status: response.status,
+          status: response?.status ?? 502,
           headers: {
             'Content-Type': 'application/json',
             'Access-Control-Allow-Origin': '*',
@@ -142,7 +155,7 @@ export default async function handler(request: Request): Promise<Response> {
     return new Response(
       JSON.stringify({
         text: candidateText,
-        source: 'Google Gemini 1.5 Flash (Server-Grounded API)',
+        source: `Google ${usedModel} (Server-Grounded API)`,
       }),
       {
         status: 200,
