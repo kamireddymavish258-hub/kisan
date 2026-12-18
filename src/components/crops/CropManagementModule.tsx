@@ -11,6 +11,7 @@ import {
 import { Language, Farm, Crop, CropStage, CropType } from '../../types';
 import { translations } from '../../i18n/translations';
 import { OFFICIAL_AP_CROPS, CROP_BY_TYPE } from '../../data/cropCatalog';
+import { computeAutoCropStage } from '../../services/cropStageService';
 
 interface CropManagementModuleProps {
   farms: Farm[];
@@ -53,6 +54,7 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
   const [cropVariety, setCropVariety] = useState('BPT-5204 (Samba Masuri)');
   const [cropArea, setCropArea] = useState('2.0');
   const [targetFarmId, setTargetFarmId] = useState(farms[0]?.id || '');
+  const [sowingDate, setSowingDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [harvestDate, setHarvestDate] = useState('2026-11-30');
 
   const filteredCrops = crops.filter(
@@ -96,6 +98,14 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
     const meta = CROP_BY_TYPE[cropType] || OFFICIAL_AP_CROPS[0];
     const acresNum = parseFloat(cropArea) || 1.5;
 
+    const auto = computeAutoCropStage({
+      sowingDate,
+      expectedHarvestDate: harvestDate,
+      stage: 'sowing',
+      stageProgress: 20,
+      status: 'active',
+    });
+
     onAddCrop({
       farmId: targetFarmId || farms[0]?.id || 'farm-1',
       cropType: cropType,
@@ -103,10 +113,10 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
       nameTe: `${meta.nameTe} - ${cropVariety || meta.defaultVariety}`,
       variety: cropVariety || meta.defaultVariety,
       cultivationArea: acresNum,
-      sowingDate: new Date().toISOString().split('T')[0],
+      sowingDate,
       expectedHarvestDate: harvestDate,
-      stage: 'sowing',
-      stageProgress: 20,
+      stage: auto.stage,
+      stageProgress: auto.stageProgress,
       imageUrl: meta.imageUrl,
       expectedYieldQuintals: Math.round(acresNum * meta.standardYieldQuintalsPerAcre),
       status: 'active'
@@ -499,7 +509,7 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
                   required
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-black text-emerald-950 block mb-1">Acres (ఎకరాలు):</label>
                   <input
@@ -507,6 +517,16 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
                     step="0.5"
                     value={cropArea}
                     onChange={(e) => setCropArea(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-emerald-200 rounded-xl text-sm font-semibold"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-emerald-950 block mb-1">Sowing Date:</label>
+                  <input
+                    type="date"
+                    value={sowingDate}
+                    onChange={(e) => setSowingDate(e.target.value)}
                     className="w-full px-3.5 py-2.5 border border-emerald-200 rounded-xl text-sm font-semibold"
                     required
                   />

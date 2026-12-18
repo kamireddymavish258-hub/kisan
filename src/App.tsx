@@ -27,6 +27,7 @@ import {
 } from './data/mockData';
 import { fetchDistrictWeather, fetchWeatherByCoords, getFallbackWeather, GpsLocation, AP_DISTRICT_COORDS } from './services/weatherService';
 import { fetchLiveMandiPricesWithStatus, MandiSyncInfo, saveMandiApiKey } from './services/mandiService';
+import { computeAutoCropStage } from './services/cropStageService';
 import {
   loginFarmer,
   registerFarmer,
@@ -289,6 +290,24 @@ export function App() {
     loadFromDb();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Auto-advance crop stage & progress based on sowingDate -> expectedHarvestDate
+  useEffect(() => {
+    setCrops((prev) => {
+      let changed = false;
+      const updated = prev.map((c) => {
+        if (c.status === 'completed' || c.stage === 'sold') return c;
+        const auto = computeAutoCropStage(c);
+        if (auto.stageProgress > c.stageProgress || (auto.stage !== c.stage && auto.stageProgress >= c.stageProgress)) {
+          changed = true;
+          dbUpdateCropStage(c.id, auto.stage, auto.stageProgress).catch(console.warn);
+          return { ...c, stage: auto.stage, stageProgress: auto.stageProgress };
+        }
+        return c;
+      });
+      return changed ? updated : prev;
+    });
+  }, [crops.length]);
 
   // ── Supabase: load farmer-specific data when profile changes ───────────────
   useEffect(() => {

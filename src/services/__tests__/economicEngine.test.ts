@@ -6,6 +6,7 @@ import {
 } from '../cacpCostService';
 import { calculateSellDecision } from '../aiAdvisorService';
 import { computeMandiStatusLabel, filterAndhraPradeshRecords } from '../mandiService';
+import { computeAutoCropStage } from '../cropStageService';
 import { Expense } from '../../types';
 
 describe('CACP Cost of Cultivation Engine (A2, A2+FL, C2)', () => {
@@ -184,6 +185,28 @@ describe('Mandi Data Reliability & Source Freshness Labels', () => {
     const apOnly = filterAndhraPradeshRecords(mixed);
     expect(apOnly).toHaveLength(2);
     expect(apOnly.map((r) => r.market)).toEqual(['Guntur', 'Tenali']);
+  });
+});
+
+describe('Automatic Crop Stage Progression', () => {
+  it('advances crop stage automatically from sowingDate to expectedHarvestDate', () => {
+    const base = {
+      sowingDate: '2026-06-01',
+      expectedHarvestDate: '2026-09-09', // 100 days
+      stage: 'sowing' as const,
+      stageProgress: 20,
+      status: 'active' as const,
+    };
+
+    const growing = computeAutoCropStage(base, new Date('2026-07-16')); // ~45%
+    expect(growing.stage).toBe('growing');
+    expect(growing.stageProgress).toBeGreaterThanOrEqual(40);
+
+    const flowering = computeAutoCropStage(base, new Date('2026-08-10')); // ~70%
+    expect(flowering.stage).toBe('flowering');
+
+    const harvesting = computeAutoCropStage(base, new Date('2026-09-05')); // ~96%
+    expect(harvesting.stage).toBe('harvesting');
   });
 });
 
