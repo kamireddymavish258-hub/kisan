@@ -221,9 +221,12 @@ export const Header: React.FC<HeaderProps> = ({
                     </span>
                   </div>
 
-                  {/* Profile List */}
+                  {/* Profile List (Admin can inspect profiles; farmers only see their own account) */}
                   <div className="space-y-1 px-2 mt-1 max-h-64 overflow-y-auto">
-                    {profiles.map((p) => {
+                    {(currentProfile.role === 'admin'
+                      ? profiles.filter((p) => p.role !== 'admin' || p.id === currentProfile.id)
+                      : [currentProfile]
+                    ).map((p) => {
                       const isSelected = p.id === currentProfile.id;
                       return (
                         <button

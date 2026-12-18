@@ -39,21 +39,6 @@ export const initialProfiles: UserProfile[] = [
     preferredMode: 'standard',
     avatarUrl: '',
     pin: '1234'
-  },
-  {
-    id: 'admin-1',
-    name: 'Dr. K. Venkata Ramana',
-    nameTe: 'డా. కె. వెంకటరమణ (వ్యవసాయ శాఖ)',
-    role: 'admin',
-    mobile: '9999900000',
-    email: 'commissioner@agri.ap.gov.in',
-    state: 'Andhra Pradesh',
-    district: 'Guntur',
-    village: 'Guntur HQ',
-    language: 'en',
-    preferredMode: 'standard',
-    avatarUrl: '',
-    pin: '1234'
   }
 ];
 

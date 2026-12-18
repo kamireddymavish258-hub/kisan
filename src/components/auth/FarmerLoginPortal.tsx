@@ -15,9 +15,7 @@ import {
   AlertCircle,
   HelpCircle,
   Languages,
-  Users,
-  Loader2,
-  Zap
+  Loader2
 } from 'lucide-react';
 import { Language, UserProfile, Farm, Crop, CropType } from '../../types';
 import { AP_DISTRICT_COORDS } from '../../services/weatherService';
@@ -84,25 +82,6 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
 
   const districts = Object.keys(AP_DISTRICT_COORDS);
 
-  // Quick select an existing farmer account and optionally log in immediately
-  const handleQuickSelect = async (p: UserProfile, directLogin: boolean = false) => {
-    setLoginMobile(p.mobile);
-    setLoginPin(p.pin || '1234');
-    setLoginError(null);
-
-    if (directLogin) {
-      setIsLoading(true);
-      try {
-        const authed = await loginFarmer(p.mobile, p.pin || '1234');
-        onLogin(authed || p);
-      } catch (err) {
-        onLogin(p);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-  };
-
   // Perform login
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,15 +100,15 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
     if (!loginPin.trim()) {
       setLoginError(
         lang === 'te'
-          ? 'దయచేసి 4 అంకెల సెక్యూరిటీ పిన్ నమోదు చేయండి.'
-          : 'Please enter your 4-digit PIN.'
+          ? 'దయచేసి మీ పిన్ లేదా పాస్‌వర్డ్ నమోదు చేయండి.'
+          : 'Please enter your PIN or password.'
       );
       return;
     }
 
     setIsLoading(true);
     try {
-      // 1. Try backend/db login
+      // 1. Try backend/db login (including private /api/admin-login)
       const matchedUser = await loginFarmer(cleanMobile, loginPin.trim());
 
       if (matchedUser) {
@@ -137,8 +116,9 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
         return;
       }
 
-      // 2. Try in-memory profiles prop
+      // 2. Try in-memory non-admin profiles prop
       const fallbackUser = profiles.find(p => {
+        if (p.role === 'admin') return false;
         const pMobile = p.mobile.replace(/\D/g, '');
         return pMobile === cleanMobile;
       });
@@ -146,8 +126,8 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       if (!fallbackUser) {
         setLoginError(
           lang === 'te'
-            ? 'ఈ మొబైల్ నంబర్‌తో ఖాతా కనుగొనబడలేదు. దయచేసి "కొత్త రైతు నమోదు" ఎంచుకోండి లేదా డెమో ఖాతాను ప్రయత్నించండి.'
-            : 'No farmer account found with this mobile. Please register or tap a demo profile above.'
+            ? 'ఈ మొబైల్ నంబర్‌తో ఖాతా కనుగొనబడలేదు. దయచేసి "కొత్త రైతు నమోదు" ద్వారా ఖాతా సృష్టించండి.'
+            : 'No account found with this mobile number. Please register as a new farmer.'
         );
         return;
       }
@@ -156,8 +136,8 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       if (loginPin.trim() !== expectedPin) {
         setLoginError(
           lang === 'te'
-            ? 'తప్పు పిన్ (PIN). డిఫాల్ట్ డెమో పిన్: 1234.'
-            : 'Incorrect PIN. Default demo PIN is 1234.'
+            ? 'తప్పు పిన్ (PIN) లేదా పాస్‌వర్డ్. దయచేసి మళ్లీ ప్రయత్నించండి.'
+            : 'Incorrect PIN or password. Please try again.'
         );
         return;
       }
@@ -165,15 +145,16 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       onLogin(fallbackUser);
     } catch (err) {
       console.warn('Login error:', err);
-      // If error occurs, check local profiles
-      const fallbackUser = profiles.find(p => p.mobile.replace(/\D/g, '') === cleanMobile);
+      const fallbackUser = profiles.find(
+        p => p.role !== 'admin' && p.mobile.replace(/\D/g, '') === cleanMobile
+      );
       if (fallbackUser && (fallbackUser.pin || '1234') === loginPin.trim()) {
         onLogin(fallbackUser);
       } else {
         setLoginError(
           lang === 'te'
-            ? 'లాగిన్ లోపం సంభవించింది. దయచేసి మళ్లీ ప్రయత్నించండి.'
-            : 'Login failed. Please verify credentials or tap a demo profile.'
+            ? 'లాగిన్ లోపం సంభవించింది. దయచేసి మీ వివరాలను తనిఖీ చేయండి.'
+            : 'Login failed. Please verify your mobile number and PIN/password.'
         );
       }
     } finally {
@@ -385,70 +366,9 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                   </h2>
                   <p className="text-xs text-slate-500 font-semibold">
                     {lang === 'te'
-                      ? 'మొబైల్ నంబర్ మరియు 4 అంకెల పిన్ నమోదు చేయండి'
-                      : 'Enter 10-digit mobile number and 4-digit PIN'}
+                      ? 'మొబైల్ నంబర్ మరియు మీ పిన్ / పాస్‌వర్డ్ నమోదు చేయండి'
+                      : 'Enter your registered 10-digit mobile number and PIN / Password'}
                   </p>
-                </div>
-
-                {/* Instant Guest / 1-Tap Access Header */}
-                <div className="bg-emerald-50/90 border border-emerald-200/90 rounded-2xl p-3 sm:p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-black text-emerald-950 uppercase tracking-wide">
-                    <span className="flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-emerald-700" />
-                      {lang === 'te' ? 'నమూనా ఖాతాలు (1-ట్యాప్ లాగిన్):' : 'Demo Farmer Accounts (1-Tap):'}
-                    </span>
-                    <span className="text-[10px] text-emerald-700 font-bold lowercase bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                      PIN: 1234
-                    </span>
-                  </div>
-
-                  {/* Demo Profile Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {profiles.slice(0, 3).map((p) => {
-                      const isSelected = loginMobile === p.mobile;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => handleQuickSelect(p, false)}
-                          className={`p-2 rounded-xl border text-left flex items-center justify-between sm:flex-col sm:items-start gap-2 transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-emerald-900 text-white border-emerald-950 shadow-md scale-[1.01]'
-                              : 'bg-white hover:bg-emerald-100/70 border-emerald-200 text-emerald-950'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <div className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center font-black text-white text-[10px] ${getInitialsColor(p.name)}`}>
-                              {getInitials(p.name)}
-                            </div>
-                            <div className="truncate">
-                              <div className="text-xs font-black truncate max-w-[120px]">
-                                {lang === 'te' ? p.nameTe : p.name}
-                              </div>
-                              <div className={`text-[10px] font-medium truncate ${isSelected ? 'text-emerald-200' : 'text-slate-500'}`}>
-                                📍 {p.district}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleQuickSelect(p, true);
-                            }}
-                            className={`text-[10px] font-black px-2 py-1 rounded-lg border transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-amber-400 text-emerald-950 border-amber-300'
-                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-200'
-                            }`}
-                            title="Direct Login"
-                          >
-                            {lang === 'te' ? 'వెంటనే ప్రవేశం ⚡' : 'Enter ⚡'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
                 {/* Mobile Number Field */}
@@ -465,28 +385,25 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                       maxLength={10}
                       value={loginMobile}
                       onChange={(e) => setLoginMobile(e.target.value.replace(/\D/g, ''))}
-                      placeholder="9848022334"
+                      placeholder="9876543210"
                       className="w-full pl-12 pr-4 py-2.5 sm:py-3 rounded-2xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-bold text-base outline-none transition-all shadow-xs"
                     />
                   </div>
                 </div>
 
-                {/* 4-Digit Security PIN */}
+                {/* Security PIN / Password */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-black uppercase tracking-wider text-emerald-950">
-                      {lang === 'te' ? '🔒 4 అంకెల సెక్యూరిటీ పిన్ (PIN)' : '🔒 4-Digit Security PIN'}
+                      {lang === 'te' ? '🔒 సెక్యూరిటీ పిన్ / పాస్‌వర్డ్' : '🔒 Security PIN / Password'}
                     </label>
-                    <span className="text-[11px] text-emerald-700 font-bold">
-                      {lang === 'te' ? 'డెమో పిన్: 1234' : 'Default demo PIN: 1234'}
-                    </span>
                   </div>
                   <div className="relative">
                     <input
                       type={showPin ? 'text' : 'password'}
-                      maxLength={4}
+                      maxLength={32}
                       value={loginPin}
-                      onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setLoginPin(e.target.value)}
                       placeholder="••••"
                       className="w-full px-4 py-2.5 sm:py-3 rounded-2xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-black text-xl tracking-widest outline-none transition-all shadow-xs"
                     />
@@ -526,22 +443,6 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                     </>
                   )}
                 </button>
-
-                {/* 1-Click Fast Guest Entry */}
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickSelect(profiles[0], true)}
-                    className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300/80 text-amber-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Zap className="w-4 h-4 text-amber-600 fill-amber-500" />
-                    <span>
-                      {lang === 'te'
-                        ? 'త్వరిత డెమో ప్రవేశం (రామయ్య నాయుడు - గుంటూరు)'
-                        : 'Quick Demo Access (Ramayya Naidu - Guntur)'}
-                    </span>
-                  </button>
-                </div>
 
                 {/* Switch to Register */}
                 <div className="text-center pt-2">

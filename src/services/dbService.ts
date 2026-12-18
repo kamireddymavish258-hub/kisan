@@ -54,6 +54,24 @@ export async function loginFarmer(
   pin: string
 ): Promise<UserProfile | null> {
   const cleanMobile = mobile.replace(/\D/g, '');
+  const cleanSecret = pin.trim();
+
+  // 1. Check private server-side Admin authentication first
+  try {
+    const adminRes = await fetch('/api/admin-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mobile: cleanMobile, password: cleanSecret }),
+    });
+    if (adminRes.ok) {
+      const data = await adminRes.json();
+      if (data?.authenticated && data.profile) {
+        return data.profile as UserProfile;
+      }
+    }
+  } catch {
+    // Ignore if /api/admin-login is unavailable locally
+  }
 
   if (isSupabaseConfigured()) {
     try {
@@ -61,7 +79,8 @@ export async function loginFarmer(
         .from('profiles')
         .select('*')
         .eq('mobile', cleanMobile)
-        .eq('pin', pin)
+        .eq('pin', cleanSecret)
+        .neq('role', 'admin')
         .maybeSingle();
 
       if (!error && data) {
@@ -72,11 +91,14 @@ export async function loginFarmer(
     }
   }
 
-  // Fallback: search in-memory / localStorage profiles
+  // Fallback: search in-memory / localStorage non-admin profiles
   const profiles = lsGet<UserProfile[]>('kisan_profiles', initialProfiles);
   return (
     profiles.find(
-      (p) => p.mobile.replace(/\D/g, '') === cleanMobile && (p.pin || '1234') === pin
+      (p) =>
+        p.role !== 'admin' &&
+        p.mobile.replace(/\D/g, '') === cleanMobile &&
+        (p.pin || '1234') === cleanSecret
     ) ?? null
   );
 }
