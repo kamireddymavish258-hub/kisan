@@ -155,6 +155,12 @@ export async function testDataGovApiKey(apiKey: string): Promise<{
   }
 }
 
+export function filterAndhraPradeshRecords<T extends { state?: string }>(records: T[]): T[] {
+  return records.filter(
+    (r) => String(r.state || '').trim().toLowerCase() === 'andhra pradesh'
+  );
+}
+
 export function computeMandiStatusLabel(arrivalDateStr: string | undefined, modalPrice: number | null): 'live' | 'delayed' | 'not_available' {
   if (modalPrice == null || modalPrice <= 0) return 'not_available';
   if (!arrivalDateStr) return 'delayed';
@@ -268,9 +274,10 @@ export async function fetchLiveMandiPricesWithStatus(): Promise<{
     }
 
     const data = await res.json();
-    const records = data.records;
+    const rawRecords = Array.isArray(data.records) ? data.records : [];
+    const records = filterAndhraPradeshRecords(rawRecords);
 
-    if (!Array.isArray(records) || records.length === 0) {
+    if (records.length === 0) {
       return {
         prices: [],
         syncInfo: {

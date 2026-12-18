@@ -81,7 +81,10 @@ export default async function handler(request: Request): Promise<Response> {
     }
 
     const payload = await res.json();
-    const records = Array.isArray(payload.records) ? payload.records : [];
+    const rawRecords = Array.isArray(payload.records) ? payload.records : [];
+    const records = rawRecords.filter(
+      (r: any) => String(r.state || '').trim().toLowerCase() === 'andhra pradesh'
+    );
 
     const rows = records
       .map((r: any) => {

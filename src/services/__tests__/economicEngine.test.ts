@@ -5,7 +5,7 @@ import {
   AP_STANDARD_DAILY_WAGE
 } from '../cacpCostService';
 import { calculateSellDecision } from '../aiAdvisorService';
-import { computeMandiStatusLabel } from '../mandiService';
+import { computeMandiStatusLabel, filterAndhraPradeshRecords } from '../mandiService';
 import { Expense } from '../../types';
 
 describe('CACP Cost of Cultivation Engine (A2, A2+FL, C2)', () => {
@@ -172,6 +172,18 @@ describe('Mandi Data Reliability & Source Freshness Labels', () => {
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const yyyy = now.getFullYear();
     expect(computeMandiStatusLabel(`${dd}/${mm}/${yyyy}`, 2350)).toBe('live');
+  });
+
+  it('strictly filters out non-Andhra Pradesh records', () => {
+    const mixed = [
+      { state: 'Andhra Pradesh', market: 'Guntur' },
+      { state: 'Telangana', market: 'Warangal' },
+      { state: 'Karnataka', market: 'Kolar' },
+      { state: ' andhra pradesh ', market: 'Tenali' },
+    ];
+    const apOnly = filterAndhraPradeshRecords(mixed);
+    expect(apOnly).toHaveLength(2);
+    expect(apOnly.map((r) => r.market)).toEqual(['Guntur', 'Tenali']);
   });
 });
 
