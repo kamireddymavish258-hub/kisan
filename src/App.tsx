@@ -489,9 +489,6 @@ export function App() {
     if (initialFarm) setFarms(prev => [...prev, initialFarm]);
     if (initialCrop) setCrops(prev => [...prev, initialCrop]);
 
-    // Persist to Supabase
-    registerFarmer(newProfile, initialFarm, initialCrop).catch(console.warn);
-
     handleLogin(newProfile);
   };
 

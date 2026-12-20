@@ -84,7 +84,7 @@ export async function loginFarmer(
         .maybeSingle();
 
       if (!error && data) {
-        return data as UserProfile;
+        return mapProfile(data as Record<string, unknown>);
       }
     } catch (e) {
       console.warn('[dbService] Supabase login error, falling back to local profiles:', e);
@@ -143,9 +143,19 @@ export async function registerFarmer(
         .maybeSingle();
 
       if (!existing) {
-        await supabase.from('profiles').insert(profile);
-        if (farm) await supabase.from('farms').insert(farmToDb(farm));
-        if (crop) await supabase.from('crops').insert(cropToDb(crop));
+        const { error: profErr } = await supabase.from('profiles').insert(profileToDb(profile));
+        if (profErr) {
+          console.warn('[dbService] Supabase profile insert failed:', profErr.message);
+        } else {
+          if (farm) {
+            const { error: farmErr } = await supabase.from('farms').insert(farmToDb(farm));
+            if (farmErr) console.warn('[dbService] Supabase farm insert failed:', farmErr.message);
+          }
+          if (crop) {
+            const { error: cropErr } = await supabase.from('crops').insert(cropToDb(crop));
+            if (cropErr) console.warn('[dbService] Supabase crop insert failed:', cropErr.message);
+          }
+        }
       }
     } catch (err) {
       console.warn('[dbService] Supabase sync deferred (local saved):', err);
@@ -167,7 +177,7 @@ export async function fetchProfiles(): Promise<UserProfile[]> {
 
     // Merge Supabase profiles with local ones, preferring latest
     const localMap = new Map(local.map(p => [p.id, p]));
-    (data as UserProfile[]).forEach(p => localMap.set(p.id, p));
+    (data as Record<string, unknown>[]).map(mapProfile).forEach(p => localMap.set(p.id, p));
     return Array.from(localMap.values());
   } catch {
     return local;
@@ -417,6 +427,42 @@ export async function appendAuditLog(log: SystemAuditLog): Promise<void> {
 // ─────────────────────────────────────────────────────────────────────────────
 //  MAPPERS  (DB snake_case  ↔  App camelCase)
 // ─────────────────────────────────────────────────────────────────────────────
+
+function mapProfile(r: Record<string, unknown>): UserProfile {
+  return {
+    id: r.id as string,
+    name: (r.name ?? '') as string,
+    nameTe: (r.name_te ?? r.nameTe ?? r.name ?? '') as string,
+    role: ((r.role as UserProfile['role']) || 'farmer'),
+    mobile: String(r.mobile ?? ''),
+    email: (r.email ?? undefined) as string | undefined,
+    state: (r.state ?? 'Andhra Pradesh') as string,
+    district: (r.district ?? 'Guntur') as string,
+    village: (r.village ?? '') as string,
+    language: ((r.language as UserProfile['language']) || 'te'),
+    preferredMode: ((r.preferred_mode ?? r.preferredMode ?? 'simple') as UserProfile['preferredMode']),
+    avatarUrl: (r.avatar_url ?? r.avatarUrl ?? '') as string,
+    pin: (r.pin ?? undefined) as string | undefined,
+  };
+}
+
+function profileToDb(p: UserProfile): Record<string, unknown> {
+  return {
+    id: p.id,
+    name: p.name,
+    name_te: p.nameTe,
+    role: p.role,
+    mobile: p.mobile,
+    email: p.email ?? null,
+    state: p.state,
+    district: p.district,
+    village: p.village,
+    language: p.language,
+    preferred_mode: p.preferredMode,
+    avatar_url: p.avatarUrl || '',
+    pin: p.pin ?? null,
+  };
+}
 
 function mapFarm(r: Record<string, unknown>): Farm {
   return {
