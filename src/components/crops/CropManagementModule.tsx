@@ -126,7 +126,7 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
 
   return (
     <div className="space-y-7 max-w-6xl mx-auto pb-14">
-      
+
       {/* Top Banner with Stats */}
       <div className="glass-panel p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-md">
         <div>
@@ -334,11 +334,10 @@ export const CropManagementModule: React.FC<CropManagementModuleProps> = ({
                         <button
                           key={st.id}
                           onClick={() => onUpdateCropStage(crop.id, st.id)}
-                          className={`w-8 h-8 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center ${
-                            crop.stage === st.id
+                          className={`w-8 h-8 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center ${crop.stage === st.id
                               ? 'bg-gradient-to-br from-emerald-900 to-emerald-800 text-white scale-110 shadow-md border border-emerald-500'
                               : 'bg-white hover:bg-emerald-100 text-slate-700 border border-slate-200'
-                          }`}
+                            }`}
                           title={lang === 'te' ? st.labelTe : st.labelEn}
                         >
                           {st.icon}

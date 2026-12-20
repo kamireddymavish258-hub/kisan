@@ -47,6 +47,7 @@ import {
   publishAnnouncement as dbPublishAnnouncement,
   fetchAuditLogs,
   appendAuditLog,
+  syncLocalProfilesToSupabase,
 } from './services/dbService';
 import { isSupabaseConfigured } from './lib/supabase';
 import { Header } from './components/common/Header';
@@ -268,6 +269,7 @@ export function App() {
     if (!isSupabaseConfigured()) return;
     async function loadFromDb() {
       try {
+        await syncLocalProfilesToSupabase();
         const [dbProfiles, dbAnnouncements, dbAuditLogs] = await Promise.all([
           fetchProfiles(),
           fetchAnnouncements(),

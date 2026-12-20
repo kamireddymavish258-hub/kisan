@@ -178,17 +178,6 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
       return;
     }
 
-    // Check if mobile already exists locally
-    const exists = profiles.some(p => p.mobile.replace(/\D/g, '') === cleanMobile);
-    if (exists) {
-      setRegError(
-        lang === 'te'
-          ? 'ఈ మొబైల్ నంబర్‌తో ఇప్పటికే ఖాతా ఉంది. దయచేసి లాగిన్ అవ్వండి.'
-          : 'An account with this mobile already exists. Please log in.'
-      );
-      return;
-    }
-
     setIsRegistering(true);
     const cleanPin = regPin.trim() || '1234';
     const newUserId = `farmer-${Date.now()}`;
@@ -246,11 +235,24 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
     };
 
     try {
-      await registerFarmer(newProfile, initialFarm, initialCrop);
+      const result = await registerFarmer(newProfile, initialFarm, initialCrop);
+      if (!result.success) {
+        setRegError(
+          result.error ||
+            (lang === 'te'
+              ? 'ఖాతా నమోదు విఫలమైంది. దయచేసి మళ్లీ ప్రయత్నించండి.'
+              : 'Account registration failed. Please try again.')
+        );
+        return;
+      }
       onRegister(newProfile, initialFarm, initialCrop);
     } catch (err) {
       console.warn('Registration sync error:', err);
-      onRegister(newProfile, initialFarm, initialCrop);
+      setRegError(
+        lang === 'te'
+          ? 'సర్వర్ లోపం. దయచేసి మళ్లీ ప్రయత్నించండి.'
+          : 'Could not save account to database. Please try again.'
+      );
     } finally {
       setIsRegistering(false);
     }
