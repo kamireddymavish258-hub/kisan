@@ -242,6 +242,18 @@ export const OFFICIAL_AP_CROPS: CropMetadata[] = [
     defaultVariety: 'Co-86032 / Co-0238',
     seasonTe: 'వార్షిక పంట',
     standardYieldQuintalsPerAcre: 400
+  },
+  {
+    type: 'other',
+    nameEn: 'More API Crops (Turmeric, Brinjal, Wheat, etc.)',
+    nameTe: 'ఇతర API పంటలు (పసుపు, వంకాయ, గోధుమ...)',
+    category: 'all',
+    categoryTe: 'అన్నీ',
+    icon: '🧺',
+    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80',
+    defaultVariety: 'APMC Reported Variety',
+    seasonTe: 'ఏడాది పొడవునా',
+    standardYieldQuintalsPerAcre: 15
   }
 ];
 

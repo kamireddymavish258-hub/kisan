@@ -9,24 +9,36 @@ interface CommodityInfo {
 
 function identifyCommodity(s: string, original: string): CommodityInfo {
   // Pulses
-  if (s.includes('bengal gram') || s.includes('bengalgram') || (s.includes('gram') && s.includes('whole'))) return { cropType: 'bengal_gram', commodityTe: 'శనగలు (బెంగాల్ గ్రామ్)', category: 'pulses' };
-  if (s.includes('red gram') || s.includes('redgram') || s.includes('arhar') || (s.includes('tur') && !s.includes('turmeric'))) return { cropType: 'red_gram', commodityTe: 'కంది పప్పు (రెడ్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('bengal gram') || s.includes('bengalgram') || s.includes('kabuli chana') || (s.includes('gram') && s.includes('whole'))) return { cropType: 'bengal_gram', commodityTe: 'శనగలు (బెంగాల్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('red gram') || s.includes('redgram') || s.includes('arhar') || (s.includes('tur') && !s.includes('turmeric') && !s.includes('turnip'))) return { cropType: 'red_gram', commodityTe: 'కంది పప్పు (రెడ్ గ్రామ్)', category: 'pulses' };
   if (s.includes('black gram') || s.includes('blackgram') || s.includes('urd') || s.includes('urad')) return { cropType: 'black_gram', commodityTe: 'మినుములు (బ్లాక్ గ్రామ్)', category: 'pulses' };
   if (s.includes('green gram') || s.includes('greengram') || s.includes('moong') || s.includes('mung')) return { cropType: 'green_gram', commodityTe: 'పెసలు (గ్రీన్ గ్రామ్)', category: 'pulses' };
+  if (s.includes('lentil') || s.includes('masur')) return { cropType: 'other', commodityTe: 'మసూర్ పప్పు (లెంటిల్)', category: 'pulses' };
   // Cereals & Millets
   if (s.includes('paddy') || s.includes('rice') || s.includes('samba') || s.includes('sona')) return { cropType: 'paddy', commodityTe: 'వరి (ధాన్యం)', category: 'cereals' };
+  if (s.includes('wheat')) return { cropType: 'other', commodityTe: 'గోధుమలు', category: 'cereals' };
+  if (s.includes('barley') || s.includes('jau')) return { cropType: 'other', commodityTe: 'బార్లీ', category: 'cereals' };
+  if (s.includes('kodo millet') || s.includes('varagu')) return { cropType: 'other', commodityTe: 'అరికెలు (కొడో మిల్లెట్)', category: 'cereals' };
+  if (s.includes('quinoa')) return { cropType: 'other', commodityTe: 'క్వినోవా', category: 'cereals' };
   if (s.includes('maize') || s.includes('corn')) return { cropType: 'maize', commodityTe: 'మొక్కజొన్న', category: 'cereals' };
   if (s.includes('jowar') || s.includes('sorghum')) return { cropType: 'jowar', commodityTe: 'జొన్న', category: 'cereals' };
   if (s.includes('bajra') || s.includes('pearl millet') || s.includes('cumbu')) return { cropType: 'bajra', commodityTe: 'సజ్జలు (బజ్రా)', category: 'cereals' };
   if (s.includes('ragi') || s.includes('finger millet')) return { cropType: 'ragi', commodityTe: 'రాగులు (రాగి)', category: 'cereals' };
-  // Spices
+  // Spices & Condiments
   if (s.includes('chilli') || s.includes('chili') || s.includes('mirchi')) return { cropType: 'chilli', commodityTe: 'ఎర్ర మిరప', category: 'spices' };
   if (s.includes('turmeric') || s.includes('haldi')) return { cropType: 'other', commodityTe: 'పసుపు (హల్దీ)', category: 'spices' };
   if (s.includes('tamarind') || s.includes('imli')) return { cropType: 'other', commodityTe: 'చింతపండు', category: 'spices' };
+  if (s.includes('garlic')) return { cropType: 'other', commodityTe: 'వెల్లుల్లి', category: 'spices' };
+  if (s.includes('ginger')) return { cropType: 'other', commodityTe: 'అల్లం', category: 'spices' };
+  if (s.includes('coriander')) return { cropType: 'other', commodityTe: 'కొత్తిమీర / ధనియాలు', category: 'spices' };
+  if (s.includes('methi seed')) return { cropType: 'other', commodityTe: 'మెంతులు', category: 'spices' };
   // Oilseeds
   if (s.includes('groundnut') || s.includes('ground nut') || s.includes('peanut')) return { cropType: 'groundnut', commodityTe: 'వేరుశనగ', category: 'oilseeds' };
+  if (s.includes('soyabean') || s.includes('soybean')) return { cropType: 'other', commodityTe: 'సోయాబీన్', category: 'oilseeds' };
+  if (s.includes('mustard')) return { cropType: 'other', commodityTe: 'ఆవాలు', category: 'oilseeds' };
+  if (s.includes('linseed')) return { cropType: 'other', commodityTe: 'అవిసె గింజలు', category: 'oilseeds' };
   if (s.includes('castor')) return { cropType: 'castor', commodityTe: 'ఆముదం విత్తనాలు', category: 'oilseeds' };
-  if (s.includes('sesame') || s.includes('til') || s.includes('gingelly')) return { cropType: 'other', commodityTe: 'నువ్వులు (నల్లనువ్వులు)', category: 'oilseeds' };
+  if (s.includes('sesam') || s.includes('til') || s.includes('gingelly')) return { cropType: 'other', commodityTe: 'నువ్వులు (నల్లనువ్వులు)', category: 'oilseeds' };
   if (s.includes('sunflower')) return { cropType: 'other', commodityTe: 'పొద్దుతిరుగుడు గింజలు', category: 'oilseeds' };
   // Commercial
   if (s.includes('cotton') || s.includes('kapas')) return { cropType: 'cotton', commodityTe: 'పత్తి', category: 'commercial' };
@@ -34,24 +46,41 @@ function identifyCommodity(s: string, original: string): CommodityInfo {
   if (s.includes('jaggery') || s.includes('gur')) return { cropType: 'other', commodityTe: 'బెల్లం (గుడ్)', category: 'commercial' };
   if (s.includes('coconut')) return { cropType: 'other', commodityTe: 'కొబ్బరికాయ', category: 'commercial' };
   if (s.includes('cashew')) return { cropType: 'other', commodityTe: 'జీడిపప్పు', category: 'commercial' };
+  if (s.includes('tobacco')) return { cropType: 'other', commodityTe: 'పొగాకు', category: 'commercial' };
   // Vegetables
   if (s.includes('tomato')) return { cropType: 'tomato', commodityTe: 'టమోటా', category: 'vegetables' };
   if (s.includes('onion')) return { cropType: 'onion', commodityTe: 'ఉల్లిపాయ', category: 'vegetables' };
   if (s.includes('brinjal') || s.includes('eggplant') || s.includes('baingan')) return { cropType: 'other', commodityTe: 'వంకాయ', category: 'vegetables' };
+  if (s.includes('cauliflower')) return { cropType: 'other', commodityTe: 'కాలిఫ్లవర్', category: 'vegetables' };
   if (s.includes('cabbage')) return { cropType: 'other', commodityTe: 'క్యాబేజీ', category: 'vegetables' };
+  if (s.includes('capsicum')) return { cropType: 'other', commodityTe: 'క్యాప్సికమ్ (బెంగళూరు మిర్చి)', category: 'vegetables' };
+  if (s.includes('bhindi') || s.includes('ladies finger')) return { cropType: 'other', commodityTe: 'బెండకాయ', category: 'vegetables' };
+  if (s.includes('carrot')) return { cropType: 'other', commodityTe: 'క్యారెట్', category: 'vegetables' };
+  if (s.includes('raddish') || s.includes('radish')) return { cropType: 'other', commodityTe: 'ముల్లంగి', category: 'vegetables' };
+  if (s.includes('spinach')) return { cropType: 'other', commodityTe: 'పాలకూర', category: 'vegetables' };
+  if (s.includes('methi')) return { cropType: 'other', commodityTe: 'మెంతికూర', category: 'vegetables' };
+  if (s.includes('pumpkin')) return { cropType: 'other', commodityTe: 'గుమ్మడికాయ', category: 'vegetables' };
+  if (s.includes('cucumbar') || s.includes('cucumber')) return { cropType: 'other', commodityTe: 'దోసకాయ', category: 'vegetables' };
+  if (s.includes('pea')) return { cropType: 'other', commodityTe: 'బఠానీలు', category: 'vegetables' };
   if (s.includes('potato')) return { cropType: 'other', commodityTe: 'బంగాళాదుంప', category: 'vegetables' };
+  if (s.includes('sweet potato')) return { cropType: 'other', commodityTe: 'చిలగడదుంప', category: 'vegetables' };
   if (s.includes('bean') || s.includes('cluster')) return { cropType: 'other', commodityTe: 'బీన్స్', category: 'vegetables' };
   if (s.includes('drumstick') || s.includes('moringa')) return { cropType: 'other', commodityTe: 'మునగకాయ', category: 'vegetables' };
   if (s.includes('bitter gourd') || s.includes('karela')) return { cropType: 'other', commodityTe: 'కాకరకాయ', category: 'vegetables' };
-  if (s.includes('ridge gourd') || s.includes('snake gourd') || s.includes('gourd')) return { cropType: 'other', commodityTe: 'అనపకాయ', category: 'vegetables' };
+  if (s.includes('bottle gourd')) return { cropType: 'other', commodityTe: 'సొరకాయ', category: 'vegetables' };
+  if (s.includes('sponge gourd') || s.includes('ridge') || s.includes('snake gourd') || s.includes('gourd')) return { cropType: 'other', commodityTe: 'బీరకాయ / ఆనపకాయ', category: 'vegetables' };
   // Fruits
   if (s.includes('banana')) return { cropType: 'banana', commodityTe: 'అరటి', category: 'fruits' };
   if (s.includes('mango')) return { cropType: 'mango', commodityTe: 'మామిడిపండు', category: 'fruits' };
   if (s.includes('papaya')) return { cropType: 'other', commodityTe: 'బొప్పాయి', category: 'fruits' };
   if (s.includes('lime') || s.includes('lemon')) return { cropType: 'other', commodityTe: 'నిమ్మకాయ', category: 'fruits' };
-  if (s.includes('mousambi') || s.includes('mosambi') || s.includes('sweet lime') || s.includes('orange')) return { cropType: 'other', commodityTe: 'కమలాపండు', category: 'fruits' };
+  if (s.includes('mousambi') || s.includes('mosambi') || s.includes('sweet lime') || s.includes('orange') || s.includes('kinnow')) return { cropType: 'other', commodityTe: 'బత్తాయి / కమలాపండు', category: 'fruits' };
+  if (s.includes('apple')) return { cropType: 'other', commodityTe: 'ఆపిల్', category: 'fruits' };
   if (s.includes('guava')) return { cropType: 'other', commodityTe: 'జామపండు', category: 'fruits' };
   if (s.includes('pomegranate') || s.includes('anar')) return { cropType: 'other', commodityTe: 'దానిమ్మ పండు', category: 'fruits' };
+  if (s.includes('chikoo') || s.includes('sapota')) return { cropType: 'other', commodityTe: 'సపోటా', category: 'fruits' };
+  if (s.includes('water melon') || s.includes('watermelon')) return { cropType: 'other', commodityTe: 'పుచ్చకాయ', category: 'fruits' };
+  if (s.includes('amla')) return { cropType: 'other', commodityTe: 'ఉసిరికాయ', category: 'fruits' };
   // Fallback
   return { cropType: 'other', commodityTe: original || 'వ్యవసాయ ఉత్పత్తి', category: 'commercial' };
 }

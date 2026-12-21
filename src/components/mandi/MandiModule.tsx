@@ -84,6 +84,7 @@ export const MandiModule: React.FC<MandiModuleProps> = ({
   const [selectedCrop, setSelectedCrop] = useState<CropType>('paddy');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<CommodityCategory>('all');
+  const [selectedApiCommodity, setSelectedApiCommodity] = useState<string>('all');
   const [historySeries, setHistorySeries] = useState<{ day: string; price: number; market: string }[]>([]);
   const [targetAlerts, setTargetAlerts] = useState<Record<string, number>>(() => {
     try {
@@ -115,10 +116,23 @@ export const MandiModule: React.FC<MandiModuleProps> = ({
     return Array.from(set).sort();
   }, [mandiPrices]);
 
+  // Dynamic list of ALL exact commodity names returned by the live API
+  const availableApiCommodities = useMemo(() => {
+    const map = new Map<string, number>();
+    mandiPrices.forEach((m) => {
+      if (!m.commodity) return;
+      map.set(m.commodity, (map.get(m.commodity) || 0) + 1);
+    });
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [mandiPrices]);
+
   // Filtered mandi records
   const filteredPrices = mandiPrices.filter((m) => {
-    const cropMatch = m.cropType === selectedCrop;
     const distMatch = selectedDistrict === 'all' || m.district.toLowerCase() === selectedDistrict.toLowerCase();
+    if (selectedApiCommodity !== 'all') {
+      return m.commodity === selectedApiCommodity && distMatch;
+    }
+    const cropMatch = m.cropType === selectedCrop;
     return cropMatch && distMatch;
   });
 
@@ -338,8 +352,11 @@ export const MandiModule: React.FC<MandiModuleProps> = ({
             return (
               <button
                 key={crop.type + crop.category}
-                onClick={() => setSelectedCrop(crop.type)}
-                className={`flex items-center gap-3 p-3 rounded-2xl border-2 transition-all duration-200 text-left cursor-pointer group ${isSelected
+                onClick={() => {
+                  setSelectedCrop(crop.type);
+                  setSelectedApiCommodity('all');
+                }}
+                className={`flex items-center gap-3 p-3 rounded-2xl border-2 transition-all duration-200 text-left cursor-pointer group ${isSelected && selectedApiCommodity === 'all'
                     ? 'border-amber-400 bg-gradient-to-br from-emerald-900 to-emerald-950 text-white shadow-lg shadow-emerald-950/20 scale-[1.03]'
                     : 'border-emerald-100 bg-white hover:border-emerald-500 hover:shadow-md text-emerald-950'
                   }`}
@@ -363,25 +380,49 @@ export const MandiModule: React.FC<MandiModuleProps> = ({
         </div>
       </div>
 
-      {/* District Filter Selector Bar */}
+      {/* District & Live API Commodity Filter Selector Bar */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2.5 bg-white px-4 py-2 rounded-2xl border border-emerald-100 shadow-xs">
-          <MapPin className="w-4 h-4 text-emerald-700" />
-          <label className="text-xs font-black text-emerald-950">
-            {t.mandiDistrictFilter}:
-          </label>
-          <select
-            value={selectedDistrict}
-            onChange={(e) => setSelectedDistrict(e.target.value)}
-            className="bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-1 text-xs font-black text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          >
-            <option value="all">{t.mandiAllDistricts}</option>
-            {availableDistricts.map((d) => (
-              <option key={d} value={d.toLowerCase()}>
-                {d}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2.5 bg-white px-4 py-2 rounded-2xl border border-emerald-100 shadow-xs">
+            <MapPin className="w-4 h-4 text-emerald-700" />
+            <label className="text-xs font-black text-emerald-950">
+              {t.mandiDistrictFilter}:
+            </label>
+            <select
+              value={selectedDistrict}
+              onChange={(e) => setSelectedDistrict(e.target.value)}
+              className="bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-1 text-xs font-black text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            >
+              <option value="all">{t.mandiAllDistricts}</option>
+              {availableDistricts.map((d) => (
+                <option key={d} value={d.toLowerCase()}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {availableApiCommodities.length > 0 && (
+            <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-2xl border border-emerald-200 shadow-xs">
+              <label className="text-xs font-black text-emerald-950 whitespace-nowrap">
+                {lang === 'te' ? 'అన్ని API పంటలు:' : 'All API Crops:'}
+              </label>
+              <select
+                value={selectedApiCommodity}
+                onChange={(e) => setSelectedApiCommodity(e.target.value)}
+                className="bg-amber-50 border border-amber-300 rounded-xl px-3 py-1 text-xs font-black text-emerald-950 focus:outline-none focus:ring-2 focus:ring-amber-400 max-w-[220px]"
+              >
+                <option value="all">
+                  {lang === 'te' ? `ఎంచుకున్న కార్డు (${availableApiCommodities.length} API రకాలు)` : `Card Filter (${availableApiCommodities.length} API types)`}
+                </option>
+                {availableApiCommodities.map(([name, count]) => (
+                  <option key={name} value={name}>
+                    {name} ({count})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <span className="text-xs font-extrabold text-emerald-900 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
