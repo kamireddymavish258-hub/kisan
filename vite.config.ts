@@ -3,8 +3,12 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  root: 'frontend',
+  envDir: '..',
   plugins: [react()],
   build: {
+    outDir: '../dist',
+    emptyOutDir: true,
     // Increase chunk size warning limit for large dependencies
     chunkSizeWarningLimit: 1500,
   },
