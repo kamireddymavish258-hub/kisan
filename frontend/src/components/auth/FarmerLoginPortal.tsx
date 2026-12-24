@@ -93,8 +93,8 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
     if (!cleanIdentifier) {
       setLoginError(
         lang === 'te'
-          ? 'దయచేసి మీ ఇమెయిల్ చిరునామా నమోదు చేయండి.'
-          : 'Please enter your email address.'
+          ? 'దయచేసి మీ ఇమెయిల్ లేదా మొబైల్ నంబర్ నమోదు చేయండి.'
+          : 'Please enter your email or mobile number.'
       );
       return;
     }
@@ -612,13 +612,13 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
 
                   <div>
                     <label className="block text-xs font-black uppercase tracking-wider text-emerald-950 mb-1">
-                      {lang === 'te' ? 'ఇమెయిల్ చిరునామా' : 'Email Address'}
+                      {lang === 'te' ? 'ఇమెయిల్ లేదా మొబైల్ నంబర్' : 'Email or Mobile Number'}
                     </label>
                     <input
                       type="text"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="farmer@example.com"
+                      placeholder="farmer@example.com or 9876543210"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-bold text-sm outline-none"
                       required
                     />

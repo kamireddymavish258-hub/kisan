@@ -64,7 +64,10 @@ export async function loginWithEmail(
   const cleanId = identifier.trim();
   const cleanPassword = password.trim();
 
-  // 1. Check private server-side Admin authentication when non-email ID/mobile is entered
+  // 1. When non-email identifier (mobile number) is entered:
+  //    a) Check private server-side Admin authentication
+  //    b) Look up farmer's linked email in profiles and authenticate via Supabase Auth
+  //    c) Fall back to legacy mobile + password lookup if no email is linked
   if (!cleanId.includes('@')) {
     const cleanMobile = cleanId.replace(/\D/g, '');
     try {
@@ -82,7 +85,44 @@ export async function loginWithEmail(
     } catch {
       // Ignore if /api/admin-login is unavailable locally
     }
-    return { profile: null, error: 'Please enter your registered email address and password.' };
+
+    if (cleanMobile.length < 10) {
+      return { profile: null, error: 'Please enter a valid email address or 10-digit mobile number.' };
+    }
+
+    if (isSupabaseConfigured()) {
+      try {
+        const { data: mobileProfile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('mobile', cleanMobile)
+          .neq('role', 'admin')
+          .maybeSingle();
+
+        if (mobileProfile?.email) {
+          const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
+            email: String(mobileProfile.email).toLowerCase(),
+            password: cleanPassword,
+          });
+          if (!authErr && authData.user) {
+            const mapped = mapProfile(mobileProfile as Record<string, unknown>);
+            return { profile: mapped };
+          }
+          if (authErr) {
+            return { profile: null, error: authErr.message };
+          }
+        }
+      } catch (e) {
+        console.warn('[dbService] Mobile-to-email lookup warning:', e);
+      }
+    }
+
+    const legacyProfile = await loginFarmer(cleanMobile, cleanPassword);
+    if (legacyProfile) {
+      return { profile: legacyProfile };
+    }
+
+    return { profile: null, error: 'Invalid mobile number or password.' };
   }
 
   const cleanEmail = cleanId.toLowerCase();
