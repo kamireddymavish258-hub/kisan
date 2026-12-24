@@ -24,7 +24,7 @@ import {
 import { Language, UserProfile, Farm, Crop, CropType } from '../../types';
 import { AP_DISTRICT_COORDS } from '../../services/weatherService';
 import { OFFICIAL_AP_CROPS } from '../../data/cropCatalog';
-import { loginFarmer, registerFarmer } from '../../services/dbService';
+import { loginWithEmail, registerWithEmail } from '../../services/dbService';
 
 interface FarmerLoginPortalProps {
   lang: Language;
@@ -52,16 +52,18 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [tab, setTab] = useState<'login' | 'register'>('login');
 
-  // Login form state (Mobile + Password)
-  const [loginMobile, setLoginMobile] = useState('');
+  // Login form state (Email or Admin ID + Password)
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Registration form state
+  // Registration form state (Supabase Auth Email + Password)
   const [regName, setRegName] = useState('');
   const [regNameTe, setRegNameTe] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regMobile, setRegMobile] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
@@ -81,17 +83,18 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
     setIsAuthOpen(true);
   };
 
-  // Perform Password Login
+  // Perform Supabase Email + Password Login (or private Admin login)
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    setLoginNotice(null);
 
-    const cleanMobile = loginMobile.trim().replace(/\D/g, '');
-    if (cleanMobile.length < 10) {
+    const cleanIdentifier = loginEmail.trim();
+    if (!cleanIdentifier) {
       setLoginError(
         lang === 'te'
-          ? 'దయచేసి 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.'
-          : 'Please enter a valid 10-digit mobile number.'
+          ? 'దయచేసి మీ ఇమెయిల్ చిరునామా నమోదు చేయండి.'
+          : 'Please enter your email address.'
       );
       return;
     }
@@ -107,60 +110,53 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
 
     setIsLoading(true);
     try {
-      const matchedUser = await loginFarmer(cleanMobile, loginPassword.trim());
-
-      if (matchedUser) {
-        onLogin(matchedUser);
+      const { profile, error } = await loginWithEmail(cleanIdentifier, loginPassword.trim());
+      if (profile) {
+        onLogin(profile);
         return;
       }
 
-      const fallbackUser = profiles.find(
-        p => p.role !== 'admin' && p.mobile.replace(/\D/g, '') === cleanMobile
+      setLoginError(
+        error ||
+          (lang === 'te'
+            ? 'ఇమెయిల్ లేదా పాస్‌వర్డ్ తప్పుగా ఉంది.'
+            : 'Invalid email or password.')
       );
-
-      if (!fallbackUser) {
-        setLoginError(
-          lang === 'te'
-            ? 'ఈ మొబైల్ నంబర్‌తో ఖాతా కనుగొనబడలేదు. దయచేసి "కొత్త ఖాతా" ద్వారా నమోదు చేసుకోండి.'
-            : 'No account found with this mobile number. Please sign up first.'
-        );
-        return;
-      }
-
-      if (loginPassword.trim() !== (fallbackUser.pin || '')) {
-        setLoginError(
-          lang === 'te'
-            ? 'తప్పు పాస్‌వర్డ్. దయచేసి మళ్లీ ప్రయత్నించండి.'
-            : 'Incorrect password. Please try again.'
-        );
-        return;
-      }
-
-      onLogin(fallbackUser);
     } catch (err) {
       console.warn('Login error:', err);
       setLoginError(
         lang === 'te'
-          ? 'లాగిన్ విఫలమైంది. దయచేసి మీ మొబైల్ నంబర్ మరియు పాస్‌వర్డ్ తనిఖీ చేయండి.'
-          : 'Login failed. Please verify your mobile number and password.'
+          ? 'లాగిన్ విఫలమైంది. దయచేసి మళ్లీ ప్రయత్నించండి.'
+          : 'Login failed. Please verify your email and password.'
       );
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Perform Password Registration
+  // Perform Supabase Auth Email + Password Registration
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegError(null);
+    setLoginNotice(null);
 
     if (!regName.trim()) {
       setRegError(lang === 'te' ? 'రైతు పేరు తప్పనిసరి.' : 'Farmer name is required.');
       return;
     }
 
+    const cleanEmail = regEmail.trim().toLowerCase();
+    if (!cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setRegError(
+        lang === 'te'
+          ? 'దయచేసి సరైన ఇమెయిల్ చిరునామా నమోదు చేయండి.'
+          : 'Please enter a valid email address.'
+      );
+      return;
+    }
+
     const cleanMobile = regMobile.trim().replace(/\D/g, '');
-    if (cleanMobile.length < 10) {
+    if (cleanMobile.length > 0 && cleanMobile.length < 10) {
       setRegError(
         lang === 'te'
           ? '10 అంకెల సరైన మొబైల్ నంబర్ నమోదు చేయండి.'
@@ -180,62 +176,49 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
     }
 
     setIsRegistering(true);
-    const newUserId = `farmer-${Date.now()}`;
-    const newFarmId = `farm-${Date.now()}`;
-    const newCropId = `crop-${Date.now()}`;
-
-    const newProfile: UserProfile = {
-      id: newUserId,
-      name: regName.trim(),
-      nameTe: regNameTe.trim() || regName.trim(),
-      role: 'farmer',
-      mobile: cleanMobile,
-      state: 'Andhra Pradesh',
-      district: regDistrict,
-      village: regVillage.trim() || 'గ్రామం',
-      language: lang,
-      preferredMode: 'simple',
-      avatarUrl: '',
-      pin: cleanPassword
-    };
-
     const parsedAcres = parseFloat(regAcres) || 3.0;
     const selectedCropMeta = CROP_OPTIONS.find(c => c.type === regCrop) || CROP_OPTIONS[0];
-
-    const initialFarm: Farm = {
-      id: newFarmId,
-      userId: newUserId,
-      name: `${regName.trim()}'s Land`,
-      nameTe: `${newProfile.nameTe} పొలం`,
-      village: newProfile.village,
-      district: regDistrict,
-      totalArea: parsedAcres,
-      soilType: 'Red Loam / Clay',
-      soilTypeTe: 'ఎర్ర నేల / ఒండ్రు నేల',
-      irrigationSource: 'Borewell / Canal',
-      irrigationSourceTe: 'బోరు బావి / కాలువ',
-      imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=600&q=80'
-    };
-
-    const initialCrop: Crop = {
-      id: newCropId,
-      farmId: newFarmId,
-      cropType: regCrop,
-      name: selectedCropMeta.nameEn,
-      nameTe: selectedCropMeta.nameTe,
-      variety: 'Local High Yield',
-      cultivationArea: parsedAcres,
-      sowingDate: new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0],
-      expectedHarvestDate: new Date(Date.now() + 60 * 86400000).toISOString().split('T')[0],
-      stage: 'growing',
-      stageProgress: 45,
-      imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=400&q=80',
-      expectedYieldQuintals: Math.round(parsedAcres * 22),
-      status: 'active'
-    };
+    const displayTe = regNameTe.trim() || regName.trim();
+    const displayVillage = regVillage.trim() || 'గ్రామం';
 
     try {
-      const result = await registerFarmer(newProfile, initialFarm, initialCrop);
+      const result = await registerWithEmail({
+        email: cleanEmail,
+        password: cleanPassword,
+        name: regName.trim(),
+        nameTe: displayTe,
+        mobile: cleanMobile,
+        district: regDistrict,
+        village: displayVillage,
+        language: lang,
+        farm: {
+          name: `${regName.trim()}'s Land`,
+          nameTe: `${displayTe} పొలం`,
+          village: displayVillage,
+          district: regDistrict,
+          totalArea: parsedAcres,
+          soilType: 'Red Loam / Clay',
+          soilTypeTe: 'ఎర్ర నేల / ఒండ్రు నేల',
+          irrigationSource: 'Borewell / Canal',
+          irrigationSourceTe: 'బోరు బావి / కాలువ',
+          imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=600&q=80'
+        },
+        crop: {
+          cropType: regCrop,
+          name: selectedCropMeta.nameEn,
+          nameTe: selectedCropMeta.nameTe,
+          variety: 'Local High Yield',
+          cultivationArea: parsedAcres,
+          sowingDate: new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0],
+          expectedHarvestDate: new Date(Date.now() + 60 * 86400000).toISOString().split('T')[0],
+          stage: 'growing',
+          stageProgress: 45,
+          imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=400&q=80',
+          expectedYieldQuintals: Math.round(parsedAcres * 22),
+          status: 'active'
+        }
+      });
+
       if (!result.success) {
         setRegError(
           result.error ||
@@ -245,7 +228,22 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
         );
         return;
       }
-      onRegister(newProfile, initialFarm, initialCrop);
+
+      if (result.requiresEmailConfirmation) {
+        setLoginEmail(cleanEmail);
+        setLoginPassword('');
+        setTab('login');
+        setLoginNotice(
+          lang === 'te'
+            ? 'ఖాతా సృష్టించబడింది! దయచేసి మీ ఇమెయిల్‌లోని కన్ఫర్మేషన్ లింక్ క్లిక్ చేసి లాగిన్ అవ్వండి.'
+            : 'Account created! Please check your email inbox to confirm your address, then sign in.'
+        );
+        return;
+      }
+
+      if (result.profile) {
+        onRegister(result.profile, result.farm, result.crop);
+      }
     } catch (err) {
       console.warn('Registration sync error:', err);
       setRegError(
@@ -605,24 +603,25 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
             <div className="p-5 sm:p-6">
               {tab === 'login' ? (
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  {loginNotice && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-bold flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+                      <span>{loginNotice}</span>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-black uppercase tracking-wider text-emerald-950 mb-1">
-                      {lang === 'te' ? 'మొబైల్ నంబర్' : 'Mobile Number'}
+                      {lang === 'te' ? 'ఇమెయిల్ చిరునామా' : 'Email Address'}
                     </label>
-                    <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-sm">
-                        +91
-                      </span>
-                      <input
-                        type="tel"
-                        maxLength={10}
-                        value={loginMobile}
-                        onChange={(e) => setLoginMobile(e.target.value.replace(/\D/g, ''))}
-                        placeholder="9876543210"
-                        className="w-full pl-12 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-bold text-sm outline-none"
-                        required
-                      />
-                    </div>
+                    <input
+                      type="text"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="farmer@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-bold text-sm outline-none"
+                      required
+                    />
                   </div>
 
                   <div>
@@ -704,15 +703,28 @@ export const FarmerLoginPortal: React.FC<FarmerLoginPortalProps> = ({
                     </div>
                   </div>
 
+                  <div>
+                    <label className="block text-xs font-black uppercase tracking-wider text-emerald-950 mb-1">
+                      {lang === 'te' ? 'ఇమెయిల్ చిరునామా' : 'Email Address'}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="farmer@example.com"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-emerald-600 text-slate-900 font-bold text-xs outline-none"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-black uppercase tracking-wider text-emerald-950 mb-1">
-                        {lang === 'te' ? 'మొబైల్ నంబర్' : 'Mobile (10 Digits)'}
+                        {lang === 'te' ? 'మొబైల్ (ఐచ్ఛికం)' : 'Mobile (Optional)'}
                       </label>
                       <input
                         type="tel"
                         maxLength={10}
-                        required
                         value={regMobile}
                         onChange={(e) => setRegMobile(e.target.value.replace(/\D/g, ''))}
                         placeholder="9848012345"

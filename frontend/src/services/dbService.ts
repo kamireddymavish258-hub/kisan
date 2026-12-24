@@ -44,6 +44,200 @@ function lsSet<T>(key: string, value: T): void {
 //  AUTH / PROFILES
 // ─────────────────────────────────────────────────────────────────────────────
 
+export async function logoutUser(): Promise<void> {
+  if (isSupabaseConfigured()) {
+    try {
+      await supabase.auth.signOut();
+    } catch (e) {
+      console.warn('[dbService] Supabase signOut warning:', e);
+    }
+  }
+}
+
+/**
+ * Option 2: Supabase Auth Email + Password login (with private Admin login fallback).
+ */
+export async function loginWithEmail(
+  identifier: string,
+  password: string
+): Promise<{ profile: UserProfile | null; error?: string }> {
+  const cleanId = identifier.trim();
+  const cleanPassword = password.trim();
+
+  // 1. Check private server-side Admin authentication when non-email ID/mobile is entered
+  if (!cleanId.includes('@')) {
+    const cleanMobile = cleanId.replace(/\D/g, '');
+    try {
+      const adminRes = await fetch('/api/admin-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mobile: cleanMobile, password: cleanPassword }),
+      });
+      if (adminRes.ok) {
+        const data = await adminRes.json();
+        if (data?.authenticated && data.profile) {
+          return { profile: data.profile as UserProfile };
+        }
+      }
+    } catch {
+      // Ignore if /api/admin-login is unavailable locally
+    }
+    return { profile: null, error: 'Please enter your registered email address and password.' };
+  }
+
+  const cleanEmail = cleanId.toLowerCase();
+
+  if (!isSupabaseConfigured()) {
+    return { profile: null, error: 'Supabase is not configured.' };
+  }
+
+  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password: cleanPassword,
+  });
+
+  if (authError || !authData.user) {
+    return { profile: null, error: authError?.message || 'Invalid email or password.' };
+  }
+
+  const authUser = authData.user;
+
+  // Fetch matching profile row by auth.uid()
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', authUser.id)
+    .maybeSingle();
+
+  if (existingProfile) {
+    const mapped = mapProfile(existingProfile as Record<string, unknown>);
+    lsSet('kisan_profiles', [
+      mapped,
+      ...lsGet<UserProfile[]>('kisan_profiles', initialProfiles).filter((p) => p.id !== mapped.id),
+    ]);
+    return { profile: mapped };
+  }
+
+  // If user confirmed email and is signing in for the first time, create their profile from metadata
+  const meta = (authUser.user_metadata || {}) as Record<string, any>;
+  const newProfile: UserProfile = {
+    id: authUser.id,
+    name: meta.name || cleanEmail.split('@')[0],
+    nameTe: meta.nameTe || meta.name || cleanEmail.split('@')[0],
+    role: 'farmer',
+    mobile: meta.mobile || '',
+    email: cleanEmail,
+    state: 'Andhra Pradesh',
+    district: meta.district || 'Guntur',
+    village: meta.village || 'గ్రామం',
+    language: meta.language || 'te',
+    preferredMode: 'simple',
+    avatarUrl: '',
+  };
+
+  await supabase.from('profiles').upsert(profileToDb(newProfile));
+  return { profile: newProfile };
+}
+
+/**
+ * Option 2: Register a new farmer using Supabase Auth (Email + Password).
+ * Uses authData.user.id so auth.uid()::text matches RLS policies in schema.sql.
+ */
+export async function registerWithEmail(params: {
+  email: string;
+  password: string;
+  name: string;
+  nameTe: string;
+  mobile: string;
+  district: string;
+  village: string;
+  language: 'te' | 'en';
+  farm?: Omit<Farm, 'id' | 'userId'>;
+  crop?: Omit<Crop, 'id' | 'farmId'>;
+}): Promise<{
+  success: boolean;
+  requiresEmailConfirmation?: boolean;
+  profile?: UserProfile;
+  farm?: Farm;
+  crop?: Crop;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: 'Supabase is not configured.' };
+  }
+
+  const cleanEmail = params.email.trim().toLowerCase();
+  const { data: authData, error: authError } = await supabase.auth.signUp({
+    email: cleanEmail,
+    password: params.password.trim(),
+    options: {
+      data: {
+        name: params.name.trim(),
+        nameTe: params.nameTe.trim() || params.name.trim(),
+        mobile: params.mobile.replace(/\D/g, ''),
+        district: params.district,
+        village: params.village.trim() || 'గ్రామం',
+        language: params.language,
+      },
+    },
+  });
+
+  if (authError || !authData.user) {
+    return { success: false, error: authError?.message || 'Registration failed.' };
+  }
+
+  const userId = authData.user.id;
+  const profile: UserProfile = {
+    id: userId,
+    name: params.name.trim(),
+    nameTe: params.nameTe.trim() || params.name.trim(),
+    role: 'farmer',
+    mobile: params.mobile.replace(/\D/g, ''),
+    email: cleanEmail,
+    state: 'Andhra Pradesh',
+    district: params.district,
+    village: params.village.trim() || 'గ్రామం',
+    language: params.language,
+    preferredMode: 'simple',
+    avatarUrl: '',
+  };
+
+  // If Supabase requires email confirmation before issuing a session, inform the user cleanly
+  if (!authData.session) {
+    return {
+      success: true,
+      requiresEmailConfirmation: true,
+      profile,
+    };
+  }
+
+  const { error: profErr } = await supabase.from('profiles').upsert(profileToDb(profile));
+  if (profErr) {
+    return { success: false, error: profErr.message };
+  }
+
+  let createdFarm: Farm | undefined;
+  let createdCrop: Crop | undefined;
+
+  if (params.farm) {
+    createdFarm = { ...params.farm, id: `farm-${Date.now()}`, userId };
+    await supabase.from('farms').upsert(farmToDb(createdFarm));
+  }
+
+  if (params.crop && createdFarm) {
+    createdCrop = { ...params.crop, id: `crop-${Date.now()}`, farmId: createdFarm.id };
+    await supabase.from('crops').upsert(cropToDb(createdCrop));
+  }
+
+  return {
+    success: true,
+    requiresEmailConfirmation: false,
+    profile,
+    farm: createdFarm,
+    crop: createdCrop,
+  };
+}
+
 /**
  * Authenticate a farmer by mobile + PIN.
  * Tries Supabase first if available; safely falls back to local storage

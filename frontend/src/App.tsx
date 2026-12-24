@@ -48,6 +48,7 @@ import {
   fetchAuditLogs,
   appendAuditLog,
   syncLocalProfilesToSupabase,
+  logoutUser,
 } from './services/dbService';
 import { isSupabaseConfigured } from './lib/supabase';
 import { Header } from './components/common/Header';
@@ -435,6 +436,7 @@ export function App() {
   };
 
   const handleLogout = () => {
+    logoutUser().catch(console.warn);
     localStorage.removeItem('kisan_authenticated');
     setIsAuthenticated(false);
     setActiveTab('dashboard');
